@@ -1,0 +1,128 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "aside",
+  "title": "Aside",
+  "description": "Unofficial Raycast extension for searching and controlling the Aside browser.",
+  "icon": "extension-icon.png",
+  "author": "asifk",
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Applications",
+    "Web",
+    "Productivity"
+  ],
+  "keywords": [
+    "aside",
+    "browser",
+    "tabs",
+    "bookmarks",
+    "history",
+    "search"
+  ],
+  "license": "MIT",
+  "preferences": [
+    {
+      "name": "profile",
+      "title": "Aside Profile",
+      "description": "Aside profile folder to read bookmarks and history from.",
+      "type": "textfield",
+      "required": false,
+      "default": "Default"
+    }
+  ],
+  "commands": [
+    {
+      "name": "search-web",
+      "title": "Search Aside",
+      "subtitle": "Aside",
+      "description": "Search pinned tabs, active tabs, browser history, and the web from one bar.",
+      "mode": "view",
+      "keywords": [
+        "google",
+        "history",
+        "tabs",
+        "url"
+      ]
+    },
+    {
+      "name": "search-bookmarks",
+      "title": "Search Bookmarks",
+      "subtitle": "Aside",
+      "description": "Search Aside bookmarks and open them in Aside.",
+      "mode": "view",
+      "keywords": [
+        "favorites",
+        "saved",
+        "links"
+      ]
+    },
+    {
+      "name": "search-history",
+      "title": "Search Browser History",
+      "subtitle": "Aside",
+      "description": "Search Aside browsing history and reopen visited pages.",
+      "mode": "view",
+      "keywords": [
+        "visited",
+        "recent",
+        "websites"
+      ]
+    },
+    {
+      "name": "open-new-tab",
+      "title": "Open New Tab",
+      "subtitle": "Aside",
+      "description": "Open a fresh Aside new tab page.",
+      "mode": "no-view",
+      "keywords": [
+        "browser",
+        "create"
+      ]
+    },
+    {
+      "name": "open-new-window",
+      "title": "Open New Window",
+      "subtitle": "Aside",
+      "description": "Open a new Aside window.",
+      "mode": "no-view",
+      "keywords": [
+        "browser",
+        "create"
+      ]
+    },
+    {
+      "name": "open-new-incognito-window",
+      "title": "Open New Incognito Window",
+      "subtitle": "Aside",
+      "description": "Open a new Aside incognito window.",
+      "mode": "no-view",
+      "keywords": [
+        "private",
+        "browser",
+        "create"
+      ]
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^1.104.8",
+    "@raycast/utils": "^2.2.3"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.0.4",
+    "@types/node": "22.13.10",
+    "@types/react": "19.0.10",
+    "eslint": "^9.22.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "publish": "npx @raycast/api@latest publish",
+    "prepublishOnly": "echo \"\\n\\nIt seems like you are trying to publish the Raycast extension to npm.\\n\\nIf you did intend to publish it to npm, remove the \\`prepublishOnly\\` script and rerun \\`npm publish\\` again.\\nIf you wanted to publish it to the Raycast Store instead, use \\`npm run publish\\` instead.\\n\\n\" && exit 1"
+  }
+}

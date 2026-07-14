@@ -1,0 +1,32 @@
+// Single source of truth for the cross-command data shapes used by the UI layer.
+
+export interface Tab {
+  // Stable per-session id from Aside's AppleScript dictionary (`id of tab`).
+  // Use as React key, optimistic-state key, and the handle passed back to AS.
+  id: string;
+  url: string;
+  title: string;
+  favicon?: string;
+  isPinned: boolean;
+}
+
+export interface Bookmark {
+  id: string;
+  title: string;
+  url: string;
+  folder?: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  url: string;
+  title: string;
+  lastVisitedAt: string;
+}
+
+export interface Suggestion {
+  id: string;
+  query: string;
+  url: string;
+  type: "search" | "url";
+}
