@@ -1,9 +1,9 @@
 import { Action, ActionPanel, closeMainWindow, Icon, showHUD, showToast, Toast, Keyboard } from "@raycast/api";
 import type { MutatePromise } from "@raycast/utils";
 import type React from "react";
-import { closeAsideTabById, closeAsideTabsById, openUrlInAside, switchToAsideTabById } from "../lib/applescript";
+import { closeAsideTabById, openUrlInAside, switchToAsideTabById } from "../lib/applescript";
 import { ASIDE_BUNDLE_ID } from "../lib/constants";
-import { getTabs } from "../lib/tabs";
+import { deduplicateTabs } from "../lib/tabs";
 import type { Bookmark, Tab } from "../lib/types";
 import { normalizeURL } from "../lib/url";
 
@@ -91,7 +91,7 @@ function CopyUrlAction({ url }: { url: string }) {
 }
 
 function CopyTitleAction({ title }: { title: string }) {
-  return <Action.CopyToClipboard title="Copy Title" content={title} shortcut={Keyboard.Shortcut.Common.Copy} />;
+  return <Action.CopyToClipboard title="Copy Title" content={title} />;
 }
 
 function CopyAsMarkdownAction({ title, url }: { title: string; url: string }) {
@@ -110,7 +110,7 @@ function CreateQuicklinkAction({ url, name }: { url: string; name: string }) {
   );
 }
 
-export function ReloadAction({ subject, revalidate }: { subject: string; revalidate: () => Promise<unknown> | void }) {
+export function ReloadAction({ subject, revalidate }: { subject: string; revalidate: () => Promise<unknown> }) {
   return (
     <Action
       title={`Reload ${subject}`}
@@ -119,8 +119,7 @@ export function ReloadAction({ subject, revalidate }: { subject: string; revalid
       onAction={async () => {
         await showToast({ style: Toast.Style.Animated, title: `Reloading ${subject.toLowerCase()}…` });
         try {
-          const result = await Promise.resolve(revalidate());
-          if (result instanceof Error) return;
+          await revalidate();
           await showToast({ style: Toast.Style.Success, title: `${subject} reloaded` });
         } catch (error) {
           await showToast({
@@ -134,82 +133,70 @@ export function ReloadAction({ subject, revalidate }: { subject: string; revalid
   );
 }
 
-interface ManagedDedupeSource {
-  kind: "managed";
-  tabs: Tab[] | undefined;
+interface ManagedDeduplicationProps {
   mutate: MutatePromise<Tab[], undefined>;
-  revalidate: () => Promise<unknown> | void;
+  revalidate: () => Promise<unknown>;
   pendingCloseIdsRef: React.MutableRefObject<Set<string>>;
 }
 
-interface FreshDedupeSource {
-  kind: "fresh";
-}
-
-function DeduplicateTabsAction({ source }: { source: ManagedDedupeSource | FreshDedupeSource }) {
-  const managed = source.kind === "managed" ? source : undefined;
-
+export function ManagedDeduplicateTabsAction({ mutate, revalidate, pendingCloseIdsRef }: ManagedDeduplicationProps) {
   return (
     <Action
-      title={managed ? "Deduplicate Tabs" : "Deduplicate All Tabs"}
+      title="Deduplicate Tabs"
       icon={Icon.Filter}
       shortcut={{ modifiers: ["cmd", "shift", "ctrl"], key: "w" }}
       onAction={async () => {
-        const suppressedIds: string[] = [];
+        const optimisticallyHiddenIds: string[] = [];
         try {
-          const current = managed?.tabs ?? (await getTabs());
-          const seen = new Set<string>();
-          const duplicates: Tab[] = [];
-          for (const t of current) {
-            if (seen.has(t.url)) duplicates.push(t);
-            else seen.add(t.url);
+          const deduplicationResult = await deduplicateTabs({
+            onPlanned: async (duplicates) => {
+              if (duplicates.length === 0) return;
+              await showToast({
+                style: Toast.Style.Animated,
+                title: `Closing ${duplicates.length} duplicate tab${duplicates.length === 1 ? "" : "s"}…`,
+              });
+
+              const duplicateIds = duplicates.map((tab) => tab.id);
+              for (const id of duplicateIds) {
+                pendingCloseIdsRef.current.add(id);
+                optimisticallyHiddenIds.push(id);
+              }
+              const duplicateIdSet = new Set(duplicateIds);
+              await mutate(undefined, {
+                optimisticUpdate: (data) => (data ? data.filter((tab) => !duplicateIdSet.has(tab.id)) : []),
+                rollbackOnError: false,
+                shouldRevalidateAfter: false,
+              });
+            },
+          });
+
+          if (deduplicationResult.browserStatus === "not_running") {
+            await showToast({ style: Toast.Style.Failure, title: "Aside is not running" });
+            return;
           }
 
-          if (duplicates.length === 0) {
+          if (deduplicationResult.duplicateCount === 0) {
             await showToast({ style: Toast.Style.Success, title: "No duplicate tabs" });
             return;
           }
 
-          await showToast({
-            style: Toast.Style.Animated,
-            title: `Closing ${duplicates.length} duplicate tab${duplicates.length === 1 ? "" : "s"}…`,
-          });
-
-          const ids = duplicates.map((t) => t.id);
-
-          if (managed) {
-            for (const id of ids) {
-              managed.pendingCloseIdsRef.current.add(id);
-              suppressedIds.push(id);
-            }
-            const idSet = new Set(ids);
-            await managed.mutate(undefined, {
-              optimisticUpdate: (data) => (data ? data.filter((t) => !idSet.has(t.id)) : []),
-              rollbackOnError: false,
-              shouldRevalidateAfter: false,
-            });
-          }
-
-          const failed = await closeAsideTabsById(ids);
-
           // Failed closes: un-hide them in the UI and remove from optimistic state.
-          if (failed.length > 0 && managed) {
-            for (const id of failed) managed.pendingCloseIdsRef.current.delete(id);
+          if (deduplicationResult.failedIds.length > 0) {
+            for (const id of deduplicationResult.failedIds) pendingCloseIdsRef.current.delete(id);
           }
 
-          if (managed) await Promise.resolve(managed.revalidate());
+          await revalidate();
 
-          const closed = ids.length - failed.length;
-          if (failed.length === 0) {
+          if (deduplicationResult.failedIds.length === 0) {
             await showToast({
               style: Toast.Style.Success,
-              title: `Closed ${closed} duplicate tab${closed === 1 ? "" : "s"}`,
+              title: `Closed ${deduplicationResult.closedCount} duplicate tab${deduplicationResult.closedCount === 1 ? "" : "s"}`,
             });
           } else {
             await showToast({
               style: Toast.Style.Failure,
-              title: `Closed ${closed} of ${ids.length} duplicates`,
-              message: `${failed.length} tab${failed.length === 1 ? "" : "s"} could not be closed`,
+              title: `Closed ${deduplicationResult.closedCount} of ${deduplicationResult.duplicateCount} duplicates`,
+              message: `${deduplicationResult.failedIds.length} tab${deduplicationResult.failedIds.length === 1 ? "" : "s"} could not be closed`,
             });
           }
         } catch (error) {
@@ -219,21 +206,11 @@ function DeduplicateTabsAction({ source }: { source: ManagedDedupeSource | Fresh
             message: error instanceof Error ? error.message : String(error),
           });
         } finally {
-          if (managed) {
-            for (const id of suppressedIds) managed.pendingCloseIdsRef.current.delete(id);
-          }
+          for (const id of optimisticallyHiddenIds) pendingCloseIdsRef.current.delete(id);
         }
       }}
     />
   );
-}
-
-export function ManagedDeduplicateTabsAction(props: Omit<ManagedDedupeSource, "kind">) {
-  return <DeduplicateTabsAction source={{ kind: "managed", ...props }} />;
-}
-
-export function DeduplicateAllTabsAction() {
-  return <DeduplicateTabsAction source={{ kind: "fresh" }} />;
 }
 
 // Bookmark-flavored opener uses AppleScript to guarantee a new tab in the
@@ -270,10 +247,9 @@ export function OpenInDefaultBrowserAction({ url }: { url: string }) {
   );
 }
 
-// Convenience wrapper for the standard "actions for any URL row" sections.
 export function UrlActions({ url, title }: { url: string; title: string }) {
   return (
-    <ActionPanel.Section title="Copy">
+    <ActionPanel.Section title="URL Actions">
       <CopyUrlAction url={url} />
       <CopyTitleAction title={title} />
       <CopyAsMarkdownAction title={title} url={url} />

@@ -52,3 +52,4 @@ headroom_memory.db
 # Local repository instructions
 AGENTS.md
 CLAUDE.md
+.ignore

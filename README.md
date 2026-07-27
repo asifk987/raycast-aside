@@ -28,9 +28,22 @@ Aside is a focused Raycast companion for [Aside](https://aside.com/). It lets yo
 | Open New Window           | Open a new Aside window.                                                                    |
 | Open New Incognito Window | Open a new Aside incognito window.                                                          |
 
+## AI Extension
+
+With Raycast v2 and Raycast AI available and enabled, mention `@aside` in Raycast AI to inspect live tab metadata, search the configured history and bookmarks, or control exact tabs and windows. AI Extension availability and usage limits depend on Raycast's current plan or beta access. The AI instructions require a fresh tab lookup before passing a session-scoped ID to an action, so duplicate URLs remain distinguishable.
+
+Example prompts:
+
+- `@aside find my Raycast docs tab`
+- `@aside switch to the GitHub repo tab`
+- `@aside close duplicate tabs`
+- `@aside search my history for MCP docs`
+- `@aside open raycast.com in a new tab`
+
 ## Requirements
 
 - Raycast for macOS
+- Raycast v2 with Raycast AI available and enabled for AI Extension use. Availability and usage limits depend on Raycast's current plan or beta access. Normal commands keep their existing requirements.
 - Aside installed on macOS
 - Aside launched at least once so its profile data exists
 - macOS Automation permission for Raycast to control Aside
@@ -54,7 +67,11 @@ Bookmarks are read from Aside's Chromium-format `Bookmarks` file. History is que
 
 ## Privacy
 
-The extension reads browser data locally from the selected Aside profile. It does not upload bookmarks or history. Search text entered in Search Aside is sent to Google's suggestion and search services when those results are requested. The extension does not put history, suggestion queries, or bookmark datasets into Raycast Cache or LocalStorage. Bookmark ranking is its only extension-managed persistent state.
+Normal commands read tabs, bookmarks, and history locally from the selected Aside profile. Search text entered in Search Aside is sent to Google's suggestion and search services when those results are requested.
+
+When you invoke `@aside`, the inputs and filtered, bounded tool results needed to answer the request can become part of the Raycast AI conversation. Raycast handles that data under its [AI Privacy and Security](https://manual.raycast.com/ai/raycast-ai-privacy-security) policies. The extension does not independently send the entire browser dataset to an extension-owned server.
+
+The extension does not put history, suggestion queries, or bookmark datasets into Raycast Cache or LocalStorage. Bookmark ranking is its only extension-managed persistent state.
 
 ## Notes
 

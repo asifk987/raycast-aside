@@ -30,10 +30,10 @@ export default function SearchWeb(props: LaunchProps) {
 
   if (permissionView) return permissionView;
 
-  const tabsVisible = (tabs ?? []).filter((t) => !pendingCloseIdsRef.current.has(t.id));
-  const filteredTabs = filterSearchable(tabsVisible, searchText);
+  const visibleTabs = (tabs ?? []).filter((tab) => !pendingCloseIdsRef.current.has(tab.id));
+  const filteredTabs = filterSearchable(visibleTabs, searchText);
   const pinnedTabs = filteredTabs.filter((tab) => tab.isPinned);
-  const activeTabs = filteredTabs.filter((tab) => !tab.isPinned);
+  const otherTabs = filteredTabs.filter((tab) => !tab.isPinned);
 
   const allSuggestions = suggestions ?? [];
   const urlSuggestions = allSuggestions.filter((s) => s.type === "url");
@@ -76,7 +76,6 @@ export default function SearchWeb(props: LaunchProps) {
             <TabListItem
               key={tab.id}
               tab={tab}
-              tabs={tabs}
               mutate={mutate}
               revalidate={revalidate}
               pendingCloseIdsRef={pendingCloseIdsRef}
@@ -100,13 +99,12 @@ export default function SearchWeb(props: LaunchProps) {
         </List.Section>
       )}
 
-      {activeTabs.length > 0 && (
-        <List.Section title="Active Tabs" subtitle={`${activeTabs.length}`}>
-          {activeTabs.map((tab) => (
+      {otherTabs.length > 0 && (
+        <List.Section title="Other Tabs" subtitle={`${otherTabs.length}`}>
+          {otherTabs.map((tab) => (
             <TabListItem
               key={tab.id}
               tab={tab}
-              tabs={tabs}
               mutate={mutate}
               revalidate={revalidate}
               pendingCloseIdsRef={pendingCloseIdsRef}
@@ -156,7 +154,6 @@ function SuggestionListItem({ suggestion }: { suggestion: Suggestion }) {
       icon={isUrl ? getFavicon(suggestion.url, { fallback: Icon.Globe }) : Icon.MagnifyingGlass}
       title={suggestion.query}
       subtitle={isUrl ? extractDomain(suggestion.url) : undefined}
-      keywords={[suggestion.url]}
       actions={
         <ActionPanel>
           <ActionPanel.Section>

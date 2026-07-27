@@ -2,7 +2,6 @@ import { Action, ActionPanel, getPreferenceValues, Icon, List, showToast, Toast 
 import { getFavicon, useFrecencySorting, usePromise } from "@raycast/utils";
 import { useMemo, useState } from "react";
 import {
-  DeduplicateAllTabsAction,
   OpenBookmarkAction,
   OpenInDefaultBrowserAction,
   OpenInAsideAction,
@@ -15,14 +14,14 @@ import { filterSearchable } from "./lib/search";
 export default function SearchBookmarks() {
   const [searchText, setSearchText] = useState("");
   const { profile } = getPreferenceValues<Preferences.SearchBookmarks>();
-  const { data, isLoading, error, revalidate } = usePromise(getBookmarks, [profile || "Default"], {
+  const { data, isLoading, error, revalidate } = usePromise(getBookmarks, [profile], {
     onError(err) {
       showToast({ style: Toast.Style.Failure, title: "Could not read bookmarks", message: err.message });
     },
   });
 
   const {
-    data: sorted,
+    data: sortedBookmarks,
     visitItem,
     resetRanking,
   } = useFrecencySorting(data ?? [], {
@@ -42,14 +41,14 @@ export default function SearchBookmarks() {
       ),
     [data],
   );
-  const filtered = filterSearchable(sorted, searchText);
+  const filteredBookmarks = filterSearchable(sortedBookmarks, searchText, (bookmark) => bookmark.folder);
   if (error && !isLoading) {
     return (
       <List>
         <List.EmptyView
           icon={Icon.XMarkCircle}
           title="Failed to Load Bookmarks"
-          description={error.message ?? "Check that Aside has been launched at least once."}
+          description={error.message}
           actions={
             <ActionPanel>
               <ReloadAction subject="Bookmarks" revalidate={revalidate} />
@@ -68,20 +67,19 @@ export default function SearchBookmarks() {
       searchBarPlaceholder="Search Aside bookmarks…"
       filtering={false}
     >
-      {filtered.length === 0 && !isLoading ? (
+      {filteredBookmarks.length === 0 && !isLoading ? (
         <List.EmptyView
           icon={Icon.Bookmark}
           title="No Bookmarks Found"
           description={searchText ? "No bookmarks match your search." : "Bookmark a page in Aside to see it here."}
         />
       ) : (
-        filtered.map((bookmark) => (
+        filteredBookmarks.map((bookmark) => (
           <List.Item
             key={bookmark.id}
             icon={getFavicon(bookmark.url, { fallback: Icon.Bookmark })}
             title={bookmark.title || bookmark.url}
             subtitle={bookmark.url}
-            keywords={[bookmark.url, ...(bookmark.folder ? bookmark.folder.split("/") : [])]}
             accessories={bookmark.folder ? [{ icon: Icon.Folder, text: bookmark.folder }] : undefined}
             actions={
               <ActionPanel>
@@ -107,9 +105,6 @@ export default function SearchBookmarks() {
                     onAction={() => resetRanking(bookmark)}
                   />
                   <ReloadAction subject="Bookmarks" revalidate={revalidate} />
-                </ActionPanel.Section>
-                <ActionPanel.Section title="Tabs">
-                  <DeduplicateAllTabsAction />
                 </ActionPanel.Section>
               </ActionPanel>
             }

@@ -6,7 +6,7 @@ import { OpenInAsideAction, OpenInDefaultBrowserAction, ReloadAction, UrlActions
 
 interface HistoryListItemProps {
   entry: HistoryEntry;
-  revalidate?: () => Promise<unknown> | void;
+  revalidate: () => Promise<unknown>;
 }
 
 export function HistoryListItem({ entry, revalidate }: HistoryListItemProps) {
@@ -16,7 +16,6 @@ export function HistoryListItem({ entry, revalidate }: HistoryListItemProps) {
       icon={getFavicon(entry.url, { fallback: Icon.Clock })}
       title={entry.title}
       subtitle={extractDomain(entry.url)}
-      keywords={[entry.url, entry.title]}
       accessories={[{ text: new Date(entry.lastVisitedAt).toLocaleDateString() }]}
       actions={
         <ActionPanel>
@@ -25,11 +24,9 @@ export function HistoryListItem({ entry, revalidate }: HistoryListItemProps) {
             <OpenInDefaultBrowserAction url={entry.url} />
           </ActionPanel.Section>
           <UrlActions url={entry.url} title={entry.title} />
-          {revalidate && (
-            <ActionPanel.Section>
-              <ReloadAction subject="History" revalidate={revalidate} />
-            </ActionPanel.Section>
-          )}
+          <ActionPanel.Section>
+            <ReloadAction subject="History" revalidate={revalidate} />
+          </ActionPanel.Section>
         </ActionPanel>
       }
     />

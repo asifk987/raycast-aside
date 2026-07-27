@@ -1,6 +1,8 @@
 import { promises as fs } from "fs";
 import { join } from "path";
-import { ASIDE_USER_DATA_DIR } from "./constants";
+import { getPreferenceValues } from "@raycast/api";
+import { ASIDE_USER_DATA_DIR, resolveAsideProfile } from "./constants";
+import { filterSearchable } from "./search";
 import type { Bookmark } from "./types";
 
 // Chromium bookmarks JSON shape. We model only the fields we read; everything
@@ -25,9 +27,9 @@ const ROOT_LABELS: Record<string, string> = {
   synced: "Mobile Bookmarks",
 };
 
-function flattenTree(node: ChromiumBookmarkNode, folderPath: string[], out: Bookmark[]): void {
+function collectBookmarks(node: ChromiumBookmarkNode, folderPath: string[], bookmarks: Bookmark[]): void {
   if (node.type === "url" && node.url) {
-    out.push({
+    bookmarks.push({
       id: node.guid || node.id,
       title: node.name || node.url,
       url: node.url,
@@ -37,28 +39,61 @@ function flattenTree(node: ChromiumBookmarkNode, folderPath: string[], out: Book
   }
   if (node.type === "folder" && Array.isArray(node.children)) {
     const nextPath = node.name ? [...folderPath, node.name] : folderPath;
-    for (const child of node.children) flattenTree(child, nextPath, out);
+    for (const child of node.children) collectBookmarks(child, nextPath, bookmarks);
   }
 }
 
-export async function getBookmarks(profile: string): Promise<Bookmark[]> {
-  const filePath = join(ASIDE_USER_DATA_DIR, profile || "Default", "Bookmarks");
+export async function getBookmarks(profile?: string): Promise<Bookmark[]> {
+  const configuredProfile = resolveAsideProfile(profile);
+  const filePath = join(ASIDE_USER_DATA_DIR, configuredProfile, "Bookmarks");
 
-  const raw = await fs.readFile(filePath, "utf8");
-  const parsed = JSON.parse(raw) as ChromiumBookmarksFile;
-
-  const bookmarks: Bookmark[] = [];
-  for (const [rootKey, rootNode] of Object.entries(parsed.roots ?? {})) {
-    if (!rootNode || typeof rootNode !== "object") continue;
-    const label = ROOT_LABELS[rootKey] ?? rootNode.name ?? rootKey;
-    flattenTree({ ...rootNode, name: label }, [], bookmarks);
+  let bookmarkFileText: string;
+  try {
+    bookmarkFileText = await fs.readFile(filePath, "utf8");
+  } catch {
+    throw new Error(
+      `Could not read Aside bookmarks for profile "${configuredProfile}". Check the profile setting and Raycast Full Disk Access.`,
+    );
   }
 
-  const seen = new Set<string>();
-  return bookmarks.filter((b) => {
-    const key = `${b.url}|${b.folder ?? ""}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
+  let bookmarkFile: ChromiumBookmarksFile;
+  try {
+    bookmarkFile = JSON.parse(bookmarkFileText) as ChromiumBookmarksFile;
+  } catch {
+    throw new Error(`Aside bookmarks for profile "${configuredProfile}" contain malformed JSON.`);
+  }
+  if (!bookmarkFile.roots || typeof bookmarkFile.roots !== "object" || Array.isArray(bookmarkFile.roots)) {
+    throw new Error(`Aside bookmarks for profile "${configuredProfile}" have an unsupported structure.`);
+  }
+
+  const bookmarks: Bookmark[] = [];
+  for (const [rootKey, rootNode] of Object.entries(bookmarkFile.roots)) {
+    if (!rootNode || typeof rootNode !== "object") continue;
+    const label = ROOT_LABELS[rootKey] ?? rootNode.name ?? rootKey;
+    collectBookmarks({ ...rootNode, name: label }, [], bookmarks);
+  }
+
+  const seenBookmarkKeys = new Set<string>();
+  return bookmarks.filter((bookmark) => {
+    const bookmarkKey = `${bookmark.url}|${bookmark.folder ?? ""}`;
+    if (seenBookmarkKeys.has(bookmarkKey)) return false;
+    seenBookmarkKeys.add(bookmarkKey);
     return true;
   });
+}
+
+interface BookmarkSearchResult {
+  totalMatches: number;
+  bookmarks: Bookmark[];
+}
+
+/** Search the configured profile by title, URL, and folder path. */
+export async function searchBookmarks(query: string, limit = 20): Promise<BookmarkSearchResult> {
+  const { profile } = getPreferenceValues<Preferences>();
+  const bookmarks = await getBookmarks(profile);
+  const matches = filterSearchable(bookmarks, query, (bookmark) => bookmark.folder);
+  return {
+    totalMatches: matches.length,
+    bookmarks: matches.slice(0, Math.min(50, Math.max(1, Math.floor(limit)))),
+  };
 }

@@ -37,7 +37,7 @@
       "name": "search-web",
       "title": "Search Aside",
       "subtitle": "Aside",
-      "description": "Search pinned tabs, active tabs, browser history, and the web from one bar.",
+      "description": "Search pinned tabs, other open tabs, browser history, and the web from one bar.",
       "mode": "view",
       "keywords": [
         "google",
@@ -103,6 +103,63 @@
         "browser",
         "create"
       ]
+    }
+  ],
+  "tools": [
+    {
+      "name": "get-tabs",
+      "title": "Get Open Tabs",
+      "description": "Find live Aside tabs and return their current session-scoped IDs and browser metadata."
+    },
+    {
+      "name": "get-active-tab",
+      "title": "Get Active Tab",
+      "description": "Get the active tab from Aside's frontmost window."
+    },
+    {
+      "name": "search-history",
+      "title": "Search History",
+      "description": "Search the configured Aside profile's local browsing history."
+    },
+    {
+      "name": "search-bookmarks",
+      "title": "Search Bookmarks",
+      "description": "Search bookmarks in the configured Aside profile."
+    },
+    {
+      "name": "new-tab",
+      "title": "Open New Tab",
+      "description": "Open a blank Aside tab or open a URL in a new Aside tab."
+    },
+    {
+      "name": "new-window",
+      "title": "Open New Window",
+      "description": "Open a new normal Aside window."
+    },
+    {
+      "name": "new-incognito-window",
+      "title": "Open New Incognito Window",
+      "description": "Open a new incognito Aside window."
+    },
+    {
+      "name": "switch-tab",
+      "title": "Switch to Tab",
+      "description": "Switch to an Aside tab using the exact live ID returned by get-tabs or get-active-tab."
+    },
+    {
+      "name": "reload-tab",
+      "title": "Reload Tab",
+      "description": "Reload an Aside tab using the exact live ID returned by get-tabs or get-active-tab."
+    },
+    {
+      "name": "close-tab",
+      "title": "Close Tab",
+      "description": "Close an Aside tab using the exact live ID returned by get-tabs or get-active-tab."
+    },
+    {
+      "name": "deduplicate-tabs",
+      "title": "Deduplicate Tabs",
+      "description": "Close duplicate Aside tabs while preserving the first open tab for each exact URL."
     }
   ],
   "dependencies": {

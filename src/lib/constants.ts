@@ -7,6 +7,10 @@ export const ASIDE_BUNDLE_ID = "at.studio.AsideBrowser";
 // Aside uses Chromium's user-data layout under its Application Support folder.
 export const ASIDE_USER_DATA_DIR = join(homedir(), "Library", "Application Support", "Aside");
 
+export function resolveAsideProfile(profile?: string): string {
+  return profile || "Default";
+}
+
 export const APPLESCRIPT_TIMEOUT_MS = 5000;
 
 // Google-only search config. If you ever want to swap engines, change these
@@ -20,5 +24,7 @@ export const SEARCH = {
 
 // Google's chrome-format payload: [query, [suggestions], [descriptions], [], metadata]
 export function parseSuggestions(json: unknown): string[] {
-  return Array.isArray(json) && Array.isArray(json[1]) ? (json[1] as string[]) : [];
+  return Array.isArray(json) && Array.isArray(json[1])
+    ? json[1].filter((suggestion): suggestion is string => typeof suggestion === "string")
+    : [];
 }

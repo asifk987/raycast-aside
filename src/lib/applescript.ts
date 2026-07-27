@@ -1,6 +1,7 @@
 import { open } from "@raycast/api";
 import { runAppleScript } from "@raycast/utils";
 import { APPLESCRIPT_TIMEOUT_MS, ASIDE_BUNDLE_ID } from "./constants";
+import type { AsideTabSnapshot } from "./types";
 import { normalizeURL } from "./url";
 
 // AppleScript is the only reliable way to enumerate, switch, and close Aside
@@ -12,49 +13,104 @@ function escape(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
-export interface AsideTabRef {
-  asideId: string;
-  url: string;
-  title: string;
+export interface AsideTabSnapshotResult {
+  browserStatus: "running" | "not_running";
+  tabs: AsideTabSnapshot[];
 }
 
-type AsideTabActionResult = "success" | "not_found" | "not_running" | "failed";
+export type AsideTabActionResult = "success" | "not_found" | "not_running" | "failed";
 
-/**
- * Enumerate every open tab as `asideId<US>url<US>title`, separated by record
- * separators. Control characters avoid collisions with page metadata.
- */
-export async function listAsideTabs(): Promise<AsideTabRef[]> {
+async function runTabAction(script: string, operation: string): Promise<AsideTabActionResult> {
+  try {
+    const status = (await runAppleScript(script, { timeout: APPLESCRIPT_TIMEOUT_MS })).trim();
+    return status === "success" || status === "not_found" || status === "not_running" ? status : "failed";
+  } catch (error) {
+    console.error(`${operation}:`, error);
+    return "failed";
+  }
+}
+
+function parseSnapshotRecord(record: string): AsideTabSnapshot | undefined {
+  const [id, title = "", url = "", active = "false", windowId = "", windowIndex, tabIndex, windowMode = ""] =
+    record.split("\x1F");
+  if (!id || !windowIndex || !tabIndex) return undefined;
+
+  const parsedWindowIndex = Number(windowIndex);
+  const parsedTabIndex = Number(tabIndex);
+  if (!Number.isInteger(parsedWindowIndex) || !Number.isInteger(parsedTabIndex)) return undefined;
+
+  return {
+    id,
+    title,
+    url,
+    isActive: active === "true",
+    windowId,
+    windowIndex: parsedWindowIndex,
+    tabIndex: parsedTabIndex,
+    windowMode,
+  };
+}
+
+/** Read a complete live tab snapshot without activating Aside. */
+export async function getAsideTabSnapshot(): Promise<AsideTabSnapshotResult> {
   const script = `
     set fieldSep to character id 31
     set recordSep to character id 30
     tell application "Aside"
-      if not running then return ""
-      set output to {}
+      if not running then return "not_running"
+      set output to {"running"}
+      set windowPosition to 0
       repeat with w in windows
+        set windowPosition to windowPosition + 1
+        set wId to ""
+        set wMode to ""
+        set activeId to ""
+        try
+          set wId to id of w as text
+        end try
+        try
+          set wMode to mode of w as text
+        end try
+        try
+          set activeId to id of active tab of w as text
+        end try
+        set tabPosition to 0
         repeat with t in tabs of w
+          set tabPosition to tabPosition + 1
+          set tId to ""
           try
             set tId to id of t as text
-            set tUrl to URL of t as text
-            set tTitle to title of t as text
-            set end of output to tId & fieldSep & tUrl & fieldSep & tTitle
           end try
+          if tId is not "" then
+            set tTitle to ""
+            set tUrl to ""
+            try
+              set tTitle to title of t as text
+            end try
+            try
+              set tUrl to URL of t as text
+            end try
+            set tActive to (tId is activeId) as text
+            set end of output to tId & fieldSep & tTitle & fieldSep & tUrl & fieldSep & tActive & fieldSep & wId & fieldSep & windowPosition & fieldSep & tabPosition & fieldSep & wMode
+          end if
         end repeat
       end repeat
       set AppleScript's text item delimiters to recordSep
-      set s to output as text
+      set serialized to output as text
       set AppleScript's text item delimiters to ""
-      return s
+      return serialized
     end tell
   `;
 
   const raw = await runAppleScript(script, { timeout: APPLESCRIPT_TIMEOUT_MS });
-  if (!raw || raw.trim() === "") return [];
-  return raw
-    .split("\x1E")
-    .map((line) => line.split("\x1F"))
-    .filter((parts) => parts.length >= 2)
-    .map(([asideId, url, title = ""]) => ({ asideId, url, title }));
+  if (raw.trim() === "not_running") return { browserStatus: "not_running", tabs: [] };
+
+  const [status, ...records] = raw.split("\x1E");
+  if (status !== "running") throw new Error("Aside returned an unreadable tab snapshot.");
+  return {
+    browserStatus: "running",
+    tabs: records.map(parseSnapshotRecord).filter((tab): tab is AsideTabSnapshot => Boolean(tab)),
+  };
 }
 
 /**
@@ -86,14 +142,7 @@ export async function switchToAsideTabById(asideId: string): Promise<AsideTabAct
       if foundTab then return "success" else return "not_found"
     end tell
   `;
-  try {
-    const result = await runAppleScript(script, { timeout: APPLESCRIPT_TIMEOUT_MS });
-    const status = result.trim();
-    return status === "success" || status === "not_found" || status === "not_running" ? status : "failed";
-  } catch (error) {
-    console.error("switchToAsideTabById:", error);
-    return "failed";
-  }
+  return runTabAction(script, "switchToAsideTabById");
 }
 
 /**
@@ -120,27 +169,44 @@ export async function closeAsideTabById(asideId: string): Promise<AsideTabAction
       if foundTab then return "success" else return "not_found"
     end tell
   `;
-  try {
-    const result = await runAppleScript(script, { timeout: APPLESCRIPT_TIMEOUT_MS });
-    const status = result.trim();
-    return status === "success" || status === "not_found" || status === "not_running" ? status : "failed";
-  } catch (error) {
-    console.error("closeAsideTabById:", error);
-    return "failed";
-  }
+  return runTabAction(script, "closeAsideTabById");
+}
+
+/** Reload a tab by its current session-scoped Aside id. */
+export async function reloadAsideTabById(asideId: string): Promise<AsideTabActionResult> {
+  const id = escape(asideId);
+  const script = `
+    tell application "Aside"
+      if not running then return "not_running"
+      repeat with w in windows
+        repeat with t in tabs of w
+          try
+            if (id of t as text) is "${id}" then
+              reload t
+              return "success"
+            end if
+          end try
+        end repeat
+      end repeat
+      return "not_found"
+    end tell
+  `;
+  return runTabAction(script, "reloadAsideTabById");
 }
 
 export async function closeAsideTabsById(asideIds: string[]): Promise<string[]> {
-  if (asideIds.length === 0) return [];
+  const uniqueIds = [...new Set(asideIds)];
+  if (uniqueIds.length === 0) return [];
 
-  const idList = asideIds.map((id) => `"${escape(id)}"`).join(", ");
+  const idList = uniqueIds.map((id) => `"${escape(id)}"`).join(", ");
   const script = `
     set idsToClose to {${idList}}
     set closedIds to {}
     set sep to character id 31
     tell application "Aside"
       if not running then return ""
-      repeat with w in windows
+      repeat with windowIndex from (count windows) to 1 by -1
+        set w to window windowIndex
         repeat with tabIndex from (count tabs of w) to 1 by -1
           try
             set t to tab tabIndex of w
@@ -162,10 +228,10 @@ export async function closeAsideTabsById(asideIds: string[]): Promise<string[]> 
   try {
     const raw = await runAppleScript(script, { timeout: APPLESCRIPT_TIMEOUT_MS });
     const closedIds = new Set(raw ? raw.split("\x1F") : []);
-    return asideIds.filter((id) => !closedIds.has(id));
+    return uniqueIds.filter((id) => !closedIds.has(id));
   } catch (error) {
     console.error("closeAsideTabsById:", error);
-    return asideIds;
+    return uniqueIds;
   }
 }
 
@@ -213,7 +279,6 @@ export async function createNewWindow(): Promise<void> {
       make new window
       activate
     end tell
-    return true
   `;
   await runAppleScript(script, { timeout: APPLESCRIPT_TIMEOUT_MS });
 }

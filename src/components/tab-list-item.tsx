@@ -13,13 +13,12 @@ import {
 
 interface TabListItemProps {
   tab: Tab;
-  tabs?: Tab[];
   mutate: MutatePromise<Tab[], undefined>;
-  revalidate: () => Promise<unknown> | void;
+  revalidate: () => Promise<unknown>;
   pendingCloseIdsRef: React.MutableRefObject<Set<string>>;
 }
 
-export function TabListItem({ tab, tabs, mutate, revalidate, pendingCloseIdsRef }: TabListItemProps) {
+export function TabListItem({ tab, mutate, revalidate, pendingCloseIdsRef }: TabListItemProps) {
   const title = tab.title || tab.url;
 
   return (
@@ -27,7 +26,6 @@ export function TabListItem({ tab, tabs, mutate, revalidate, pendingCloseIdsRef 
       icon={tab.favicon ?? getFavicon(tab.url, { fallback: Icon.Globe })}
       title={title}
       subtitle={tab.url}
-      keywords={[tab.url]}
       actions={
         <ActionPanel>
           <ActionPanel.Section>
@@ -38,7 +36,6 @@ export function TabListItem({ tab, tabs, mutate, revalidate, pendingCloseIdsRef 
           <ActionPanel.Section title="Tab">
             <CloseTabAction tab={tab} mutate={mutate} pendingCloseIdsRef={pendingCloseIdsRef} />
             <ManagedDeduplicateTabsAction
-              tabs={tabs}
               mutate={mutate}
               revalidate={revalidate}
               pendingCloseIdsRef={pendingCloseIdsRef}

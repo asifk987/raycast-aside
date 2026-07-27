@@ -1,4 +1,4 @@
-// Single source of truth for the cross-command data shapes used by the UI layer.
+// Shared data shapes for the command UI and AI tools.
 
 export interface Tab {
   // Stable per-session id from Aside's AppleScript dictionary (`id of tab`).
@@ -7,6 +7,21 @@ export interface Tab {
   url: string;
   title: string;
   favicon?: string;
+  isPinned: boolean;
+}
+
+export interface AsideTabSnapshot {
+  id: string;
+  title: string;
+  url: string;
+  isActive: boolean;
+  windowId: string;
+  windowIndex: number;
+  tabIndex: number;
+  windowMode: string;
+}
+
+export interface LiveTab extends AsideTabSnapshot {
   isPinned: boolean;
 }
 
