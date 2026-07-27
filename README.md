@@ -21,7 +21,7 @@ Aside is a focused Raycast companion for [Aside](https://aside.com/). It lets yo
 
 | Command                   | Description                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------------- |
-| Search Aside              | Search Google, open URLs, revisit history, and jump to pinned or active tabs from one view. |
+| Search Aside              | Search Google, open URLs, revisit history, and jump to pinned or other open tabs.           |
 | Search Bookmarks          | Search Aside bookmarks, open saved pages, and manage bookmark ranking.                      |
 | Search Browser History    | Search recently visited pages from the configured Aside profile.                            |
 | Open New Tab              | Open a new tab in the frontmost Aside window.                                               |

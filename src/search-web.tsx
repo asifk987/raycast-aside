@@ -85,10 +85,10 @@ export default function SearchWeb(props: LaunchProps) {
       )}
 
       {!isLoadingTabs && tabsError && (
-        <List.Section title="Active Tabs">
+        <List.Section title="Open Tabs">
           <List.Item
             icon={Icon.Warning}
-            title="Active Tabs Unavailable"
+            title="Open Tabs Unavailable"
             subtitle={tabsError.message}
             actions={
               <ActionPanel>
