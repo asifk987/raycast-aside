@@ -26,7 +26,7 @@
     {
       "name": "profile",
       "title": "Aside Profile",
-      "description": "Aside profile folder to read bookmarks and history from.",
+      "description": "Default profile for bookmarks and history. Switch profiles from command dropdowns.",
       "type": "textfield",
       "required": false,
       "default": "Default"
@@ -74,7 +74,7 @@
       "name": "open-new-tab",
       "title": "Open New Tab",
       "subtitle": "Aside",
-      "description": "Open a fresh Aside new tab page.",
+      "description": "Open a new tab in Aside.",
       "mode": "no-view",
       "keywords": [
         "browser",
@@ -142,9 +142,9 @@
       "description": "Open a new incognito Aside window."
     },
     {
-      "name": "switch-tab",
-      "title": "Switch to Tab",
-      "description": "Switch to an Aside tab using the exact live ID returned by get-tabs or get-active-tab."
+      "name": "focus-tab",
+      "title": "Focus Tab",
+      "description": "Focus an existing Aside tab using the exact live ID returned by get-tabs or get-active-tab."
     },
     {
       "name": "reload-tab",
@@ -163,7 +163,7 @@
     }
   ],
   "dependencies": {
-    "@raycast/api": "^1.104.23",
+    "@raycast/api": "^1.104.24",
     "@raycast/utils": "^2.2.3"
   },
   "devDependencies": {

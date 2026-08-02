@@ -1,11 +1,13 @@
-import { Action, ActionPanel, Icon, type LaunchProps, List } from "@raycast/api";
+import { ActionPanel, getPreferenceValues, Icon, type LaunchProps, List } from "@raycast/api";
 import { getFavicon, usePromise } from "@raycast/utils";
 import { useRef, useState } from "react";
-import { OpenInDefaultBrowserAction, ReloadAction, UrlActions } from "./components/actions";
+import { OpenAsideUrlAction, OpenInDefaultBrowserAction, RefreshAction, UrlActions } from "./components/actions";
 import { HistoryListItem } from "./components/history-list-item";
+import { ProfileDropdown } from "./components/profile-dropdown";
 import { TabListItem } from "./components/tab-list-item";
-import { ASIDE_BUNDLE_ID, SEARCH } from "./lib/constants";
+import { SEARCH } from "./lib/constants";
 import { useHistorySearch } from "./lib/history";
+import { useAsideProfiles } from "./lib/profiles";
 import { filterSearchable } from "./lib/search";
 import { useSuggestions } from "./lib/suggestions";
 import { getTabs } from "./lib/tabs";
@@ -14,6 +16,8 @@ import { extractDomain } from "./lib/url";
 
 export default function SearchWeb(props: LaunchProps) {
   const [searchText, setSearchText] = useState(props.fallbackText ?? "");
+  const { profile: configuredProfile } = getPreferenceValues<Preferences.SearchWeb>();
+  const { profile, setProfile, profiles, isLoading: isLoadingProfiles } = useAsideProfiles(configuredProfile);
 
   const { data: tabs, isLoading: isLoadingTabs, error: tabsError, mutate, revalidate } = usePromise(getTabs);
 
@@ -25,7 +29,7 @@ export default function SearchWeb(props: LaunchProps) {
     isLoading: isLoadingHistory,
     permissionView,
     revalidate: revalidateHistory,
-  } = useHistorySearch(searchText, 25);
+  } = useHistorySearch(searchText, 25, profile);
   const { data: suggestions, isLoading: isLoadingSuggestions } = useSuggestions(searchText);
 
   if (permissionView) return permissionView;
@@ -39,7 +43,7 @@ export default function SearchWeb(props: LaunchProps) {
   const urlSuggestions = allSuggestions.filter((s) => s.type === "url");
   const searchSuggestions = allSuggestions.filter((s) => s.type === "search");
 
-  const isLoading = isLoadingTabs || isLoadingHistory || isLoadingSuggestions;
+  const isLoading = isLoadingTabs || isLoadingHistory || isLoadingSuggestions || isLoadingProfiles;
   const isHistoryReady = !isLoadingTabs && !isLoadingHistory;
 
   return (
@@ -47,7 +51,10 @@ export default function SearchWeb(props: LaunchProps) {
       isLoading={isLoading}
       searchText={searchText}
       onSearchTextChange={setSearchText}
-      searchBarPlaceholder="Search your Aside tabs and browser history…"
+      searchBarPlaceholder="Search tabs, history, or the web…"
+      searchBarAccessory={
+        <ProfileDropdown profiles={profiles} value={profile} onChange={setProfile} tooltip="History Profile" />
+      }
       filtering={false}
       throttle
     >
@@ -92,7 +99,7 @@ export default function SearchWeb(props: LaunchProps) {
             subtitle={tabsError.message}
             actions={
               <ActionPanel>
-                <ReloadAction subject="Tabs" revalidate={revalidate} />
+                <RefreshAction subject="Tab List" revalidate={revalidate} />
               </ActionPanel>
             }
           />
@@ -121,7 +128,7 @@ export default function SearchWeb(props: LaunchProps) {
             subtitle={historyError.message}
             actions={
               <ActionPanel>
-                <ReloadAction subject="History" revalidate={revalidateHistory} />
+                <RefreshAction subject="History" revalidate={revalidateHistory} />
               </ActionPanel>
             }
           />
@@ -157,10 +164,9 @@ function SuggestionListItem({ suggestion }: { suggestion: Suggestion }) {
       actions={
         <ActionPanel>
           <ActionPanel.Section>
-            <Action.Open
+            <OpenAsideUrlAction
               title={isUrl ? "Open URL in Aside" : `Search ${SEARCH.name}`}
-              target={suggestion.url}
-              application={ASIDE_BUNDLE_ID}
+              url={suggestion.url}
               icon={isUrl ? Icon.Globe : Icon.MagnifyingGlass}
             />
             <OpenInDefaultBrowserAction url={suggestion.url} />

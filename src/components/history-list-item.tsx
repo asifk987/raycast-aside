@@ -2,7 +2,7 @@ import { ActionPanel, Icon, List } from "@raycast/api";
 import { getFavicon } from "@raycast/utils";
 import type { HistoryEntry } from "../lib/types";
 import { extractDomain } from "../lib/url";
-import { OpenInAsideAction, OpenInDefaultBrowserAction, ReloadAction, UrlActions } from "./actions";
+import { OpenInDefaultBrowserAction, OpenInNewTabAction, RefreshAction, UrlActions } from "./actions";
 
 interface HistoryListItemProps {
   entry: HistoryEntry;
@@ -20,12 +20,12 @@ export function HistoryListItem({ entry, revalidate }: HistoryListItemProps) {
       actions={
         <ActionPanel>
           <ActionPanel.Section>
-            <OpenInAsideAction url={entry.url} />
+            <OpenInNewTabAction url={entry.url} />
             <OpenInDefaultBrowserAction url={entry.url} />
           </ActionPanel.Section>
           <UrlActions url={entry.url} title={entry.title} />
           <ActionPanel.Section>
-            <ReloadAction subject="History" revalidate={revalidate} />
+            <RefreshAction subject="History" revalidate={revalidate} />
           </ActionPanel.Section>
         </ActionPanel>
       }

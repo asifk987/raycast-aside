@@ -4,10 +4,10 @@ import type React from "react";
 import type { Tab } from "../lib/types";
 import {
   CloseTabAction,
+  DuplicateTabAction,
+  FocusTabAction,
   ManagedDeduplicateTabsAction,
-  OpenInAsideAction,
-  ReloadAction,
-  SwitchToTabAction,
+  RefreshAction,
   UrlActions,
 } from "./actions";
 
@@ -29,8 +29,8 @@ export function TabListItem({ tab, mutate, revalidate, pendingCloseIdsRef }: Tab
       actions={
         <ActionPanel>
           <ActionPanel.Section>
-            <SwitchToTabAction tab={tab} />
-            <OpenInAsideAction url={tab.url} />
+            <FocusTabAction tab={tab} />
+            <DuplicateTabAction tab={tab} />
           </ActionPanel.Section>
           <UrlActions url={tab.url} title={title} />
           <ActionPanel.Section title="Tab">
@@ -40,7 +40,7 @@ export function TabListItem({ tab, mutate, revalidate, pendingCloseIdsRef }: Tab
               revalidate={revalidate}
               pendingCloseIdsRef={pendingCloseIdsRef}
             />
-            <ReloadAction subject="Tabs" revalidate={revalidate} />
+            <RefreshAction subject="Tab List" revalidate={revalidate} />
           </ActionPanel.Section>
         </ActionPanel>
       }

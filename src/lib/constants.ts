@@ -8,7 +8,7 @@ export const ASIDE_BUNDLE_ID = "at.studio.AsideBrowser";
 export const ASIDE_USER_DATA_DIR = join(homedir(), "Library", "Application Support", "Aside");
 
 export function resolveAsideProfile(profile?: string): string {
-  return profile || "Default";
+  return profile?.trim() || "Default";
 }
 
 export const APPLESCRIPT_TIMEOUT_MS = 5000;

@@ -2,9 +2,9 @@ import { open } from "@raycast/api";
 import { runAppleScript } from "@raycast/utils";
 import { APPLESCRIPT_TIMEOUT_MS, ASIDE_BUNDLE_ID } from "./constants";
 import type { AsideTabSnapshot } from "./types";
-import { normalizeURL } from "./url";
+import { ASIDE_URL_SCHEMES, normalizeAsideURL } from "./url";
 
-// AppleScript is the only reliable way to enumerate, switch, and close Aside
+// AppleScript is the only reliable way to enumerate, focus, and close Aside
 // tabs by a stable handle. Aside's scripting dictionary exposes `tab > id` as a
 // unique-per-session string we can round-trip back into AS to act on the exact
 // tab. URL-based matching breaks on duplicates.
@@ -18,12 +18,14 @@ export interface AsideTabSnapshotResult {
   tabs: AsideTabSnapshot[];
 }
 
-export type AsideTabActionResult = "success" | "not_found" | "not_running" | "failed";
+export type AsideTabActionResult = "success" | "not_found" | "not_running" | "unsupported_url" | "failed";
 
 async function runTabAction(script: string, operation: string): Promise<AsideTabActionResult> {
   try {
     const status = (await runAppleScript(script, { timeout: APPLESCRIPT_TIMEOUT_MS })).trim();
-    return status === "success" || status === "not_found" || status === "not_running" ? status : "failed";
+    return status === "success" || status === "not_found" || status === "not_running" || status === "unsupported_url"
+      ? status
+      : "failed";
   } catch (error) {
     console.error(`${operation}:`, error);
     return "failed";
@@ -117,7 +119,7 @@ export async function getAsideTabSnapshot(): Promise<AsideTabSnapshotResult> {
  * Focus a tab by its Aside id. Set the owning window's active tab index and
  * bring it forward because Aside does not expose a tab selection command.
  */
-export async function switchToAsideTabById(asideId: string): Promise<AsideTabActionResult> {
+export async function focusAsideTabById(asideId: string): Promise<AsideTabActionResult> {
   const id = escape(asideId);
   const script = `
     tell application "Aside"
@@ -142,7 +144,41 @@ export async function switchToAsideTabById(asideId: string): Promise<AsideTabAct
       if foundTab then return "success" else return "not_found"
     end tell
   `;
-  return runTabAction(script, "switchToAsideTabById");
+  return runTabAction(script, "focusAsideTabById");
+}
+
+/**
+ * Duplicate a tab by exact ID in its owning window. This preserves normal and
+ * incognito window isolation without relying on Aside's broken duplicate verb.
+ */
+export async function duplicateAsideTabById(asideId: string): Promise<AsideTabActionResult> {
+  const id = escape(asideId);
+  const allowedUrlCondition = ASIDE_URL_SCHEMES.map((scheme) => `targetUrl starts with "${escape(scheme)}"`).join(
+    " or ",
+  );
+  const script = `
+    tell application "Aside"
+      if not running then return "not_running"
+      repeat with w in windows
+        repeat with t in tabs of w
+          try
+            if (id of t as text) is "${id}" then
+              set targetUrl to URL of t as text
+              if targetUrl is "" then return "unsupported_url"
+              if not (${allowedUrlCondition}) then return "unsupported_url"
+              tell w to make new tab with properties {URL:targetUrl}
+              set active tab index of w to count of tabs of w
+              set index of w to 1
+              activate
+              return "success"
+            end if
+          end try
+        end repeat
+      end repeat
+      return "not_found"
+    end tell
+  `;
+  return runTabAction(script, "duplicateAsideTabById");
 }
 
 /**
@@ -240,7 +276,7 @@ export async function closeAsideTabsById(asideIds: string[]): Promise<string[]> 
  * to the OS URL handler to avoid racing Aside's own default window.
  */
 export async function openUrlInAside(url: string): Promise<void> {
-  const normalizedUrl = normalizeURL(url);
+  const normalizedUrl = normalizeAsideURL(url);
   const script = `
     on run argv
     set targetUrl to item 1 of argv

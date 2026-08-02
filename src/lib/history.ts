@@ -93,9 +93,9 @@ export async function searchHistory(searchText = "", limit = 20): Promise<Histor
   }
 }
 
-/** Search the configured Aside profile without an extension-managed history cache. */
-export function useHistorySearch(searchText: string, limit = 25) {
-  const dbPath = historyDbPath(configuredProfile());
+/** Search one Aside profile without an extension-managed history cache. */
+export function useHistorySearch(searchText: string, limit = 25, profile = configuredProfile()) {
+  const dbPath = historyDbPath(resolveAsideProfile(profile));
   const dbExists = existsSync(dbPath);
   const query = useMemo(() => (dbExists ? buildHistoryQuery(searchText, limit) : ""), [searchText, limit, dbExists]);
   const { data, error, isLoading, permissionView, revalidate } = useSQL<HistoryRow>(

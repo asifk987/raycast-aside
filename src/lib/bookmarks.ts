@@ -50,7 +50,15 @@ export async function getBookmarks(profile?: string): Promise<Bookmark[]> {
   let bookmarkFileText: string;
   try {
     bookmarkFileText = await fs.readFile(filePath, "utf8");
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      try {
+        await fs.access(join(ASIDE_USER_DATA_DIR, configuredProfile));
+        return [];
+      } catch {
+        // Fall through to the actionable profile error below.
+      }
+    }
     throw new Error(
       `Could not read Aside bookmarks for profile "${configuredProfile}". Check the profile setting and Raycast Full Disk Access.`,
     );

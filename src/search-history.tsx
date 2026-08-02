@@ -1,11 +1,23 @@
-import { Action, ActionPanel, Icon, type LaunchProps, List, openExtensionPreferences } from "@raycast/api";
+import {
+  Action,
+  ActionPanel,
+  getPreferenceValues,
+  Icon,
+  type LaunchProps,
+  List,
+  openExtensionPreferences,
+} from "@raycast/api";
 import { useState } from "react";
-import { ReloadAction } from "./components/actions";
+import { RefreshAction } from "./components/actions";
 import { HistoryListItem } from "./components/history-list-item";
+import { ProfileDropdown } from "./components/profile-dropdown";
 import { useHistorySearch } from "./lib/history";
+import { useAsideProfiles } from "./lib/profiles";
 
 export default function SearchHistory(props: LaunchProps) {
   const [searchText, setSearchText] = useState(props.fallbackText ?? "");
+  const { profile: configuredProfile } = getPreferenceValues<Preferences.SearchHistory>();
+  const { profile, setProfile, profiles, isLoading: isLoadingProfiles } = useAsideProfiles(configuredProfile);
   const {
     data: history,
     error,
@@ -13,17 +25,18 @@ export default function SearchHistory(props: LaunchProps) {
     isLoading,
     permissionView,
     revalidate,
-  } = useHistorySearch(searchText, 100);
+  } = useHistorySearch(searchText, 100, profile);
   const isSearching = searchText.trim().length > 0;
 
   if (permissionView) return permissionView;
 
   return (
     <List
-      isLoading={isLoading}
+      isLoading={isLoading || isLoadingProfiles}
       searchText={searchText}
       onSearchTextChange={setSearchText}
       searchBarPlaceholder="Search Aside browser history…"
+      searchBarAccessory={<ProfileDropdown profiles={profiles} value={profile} onChange={setProfile} />}
       filtering={false}
       throttle
     >
@@ -34,7 +47,7 @@ export default function SearchHistory(props: LaunchProps) {
           description={error.message}
           actions={
             <ActionPanel>
-              <ReloadAction subject="History" revalidate={revalidate} />
+              <RefreshAction subject="History" revalidate={revalidate} />
             </ActionPanel>
           }
         />

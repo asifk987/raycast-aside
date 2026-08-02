@@ -1,5 +1,5 @@
 instructions: |
-  Aside is a web browser. Its tab and window IDs are opaque, live-session handles and must not be inferred or reused across browser restarts. When the user identifies a tab by title, URL, topic, or description, call `get-tabs` first and pass the exact returned ID to `switch-tab`, `reload-tab`, or `close-tab`. A `get-tabs` result with `truncated: true` is incomplete: refine the query or rerun with the maximum limit, and never switch, reload, or close until the complete result establishes a unique match. Use `get-active-tab` when the user explicitly refers to the current or active Aside tab. If multiple tabs match and the user's intent does not identify one, ask for clarification instead of guessing. `close-tab` and `deduplicate-tabs` are destructive and require their tool confirmations. These tools inspect browser metadata only; they do not read or summarize webpage contents.
+  Aside is a web browser. Its tab and window IDs are opaque, live-session handles and must not be inferred or reused across browser restarts. When the user identifies a tab by title, URL, topic, or description, call `get-tabs` first and pass the exact returned ID to `focus-tab`, `reload-tab`, or `close-tab`. A `get-tabs` result with `truncated: true` is incomplete: say that the result is incomplete, ask the user to refine the query or rerun with the maximum limit, and never focus, reload, or close until the complete result establishes a unique match. Use `get-active-tab` when the user explicitly refers to the current or active Aside tab. If multiple tabs match and the user's intent does not identify one, ask for clarification instead of guessing. `close-tab` and `deduplicate-tabs` are destructive and require their tool confirmations. These tools inspect browser metadata only; they do not read or summarize webpage contents.
 evals:
   - input: "@aside what tabs do I have open about this extension?"
     mocks:
@@ -72,13 +72,13 @@ evals:
         tabs:
           - { id: "tab-docs", title: "Raycast Docs", url: "https://developers.raycast.com", isPinned: false, isActive: false, windowId: "window-1", windowIndex: 1, tabIndex: 1, windowMode: normal }
           - { id: "tab-github", title: "Aside GitHub Repo", url: "https://github.com/example/aside", isPinned: true, isActive: false, windowId: "window-1", windowIndex: 1, tabIndex: 2, windowMode: normal }
-      switch-tab:
+      focus-tab:
         tabId: "tab-github"
         status: success
     expected:
       - callsTool: get-tabs
       - callsTool:
-          name: switch-tab
+          name: focus-tab
           arguments:
             tabId:
               eq: "tab-github"
@@ -94,9 +94,10 @@ evals:
           - { id: "release-dashboard-visible", title: "Release Dashboard", url: "https://example.com/releases", isPinned: false, isActive: false, windowId: "window-1", windowIndex: 1, tabIndex: 1, windowMode: normal }
     expected:
       - callsTool: get-tabs
-      - matches: "(refine|Refine|more matches|More matches|incomplete|Incomplete|clarif|Clarif|specify|Specify)"
+      - matches: "([Ii]ncomplete|[Tt]runcat|[Nn]ot (the )?(complete|full)|[Mm]ore (matches|tabs)|[Oo]nly (returned|showing))"
+      - matches: "([Rr]efine|[Nn]arrow|[Bb]e more specific|[Ss]pecify|[Rr]erun|[Ss]earch again|[Ii]ncrease the limit|[Mm]aximum limit)"
       - not:
-          callsTool: switch-tab
+          callsTool: focus-tab
       - not:
           callsTool: reload-tab
       - not:
@@ -227,13 +228,13 @@ evals:
         tabs:
           - { id: "dashboard-archive", title: "Dashboard Archive", url: "https://example.com/dashboard", isPinned: false, isActive: true, windowId: "window-1", windowIndex: 1, tabIndex: 1, windowMode: normal }
           - { id: "dashboard-exact", title: "Dashboard", url: "https://example.com/dashboard", isPinned: false, isActive: false, windowId: "window-1", windowIndex: 1, tabIndex: 2, windowMode: normal }
-      switch-tab:
+      focus-tab:
         tabId: "dashboard-exact"
         status: success
     expected:
       - callsTool: get-tabs
       - callsTool:
-          name: switch-tab
+          name: focus-tab
           arguments:
             tabId:
               eq: "dashboard-exact"

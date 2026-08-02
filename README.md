@@ -2,16 +2,18 @@
 
 Search and control the Aside browser directly from Raycast.
 
-Aside is a focused Raycast companion for [Aside](https://aside.com/). It lets you find and switch between open tabs, search bookmarks and browsing history, run Google searches, and open new browser windows without leaving Raycast.
+Aside is a focused Raycast companion for [Aside](https://aside.com/). It lets you find and focus open tabs, search bookmarks and browsing history, run Google searches, and open new browser windows without leaving Raycast.
 
 ## Features
 
 - Search open Aside tabs by title or URL
-- Switch to or close the exact selected tab, including duplicate URLs
+- Focus, reload, or close the exact selected tab, including duplicate URLs
+- Duplicate an open tab into a new tab at the same URL
 - Deduplicate open tabs while preserving the first tab for each URL
 - Search bookmarks across nested folders with frecency ranking
 - Search recent Aside history alongside open tabs and Google suggestions
 - Search the full Aside history corpus from a dedicated command
+- Switch between configured Aside profiles from each bookmark and history view
 - Open URLs and searches directly in Aside
 - Copy URLs, titles, Markdown links, and bookmark exports
 - Create Raycast Quicklinks from tabs, bookmarks, history, and search results
@@ -35,7 +37,7 @@ With Raycast v2 and Raycast AI available and enabled, mention `@aside` in Raycas
 Example prompts:
 
 - `@aside find my Raycast docs tab`
-- `@aside switch to the GitHub repo tab`
+- `@aside focus the GitHub repo tab`
 - `@aside close duplicate tabs`
 - `@aside search my history for MCP docs`
 - `@aside open raycast.com in a new tab`
@@ -57,11 +59,13 @@ The Raycast browser extension is optional. When available, it supplies favicons 
 2. Run any Aside command from Raycast.
 3. Approve the macOS Automation prompt when Raycast first controls Aside.
 4. Grant Raycast Full Disk Access if macOS requests it while reading history or bookmarks.
-5. Leave **Aside Profile** set to `Default` unless you use another Chromium profile folder inside `~/Library/Application Support/Aside`.
+5. Leave **Aside Profile** set to `Default` unless you want another profile selected when commands open.
+
+Search Aside, Search Bookmarks, and Search Browser History discover configured Aside profiles automatically. Use the profile dropdown in the search bar to switch profile-backed bookmarks or history without changing extension preferences. Open tabs remain shared because Aside does not expose profile ownership for live tabs.
 
 ## How It Works
 
-Open tabs are read through Aside's AppleScript dictionary using stable per-session tab IDs. Those IDs let switch and close actions target the exact selected tab, even when multiple tabs share a URL.
+Open tabs are read through Aside's AppleScript dictionary using stable per-session tab IDs. Those IDs let focus, duplicate, and close actions target the exact selected tab, even when multiple tabs share a URL. Duplicate creates the new tab in the selected tab's current window, including incognito windows.
 
 Bookmarks are read from Aside's Chromium-format `Bookmarks` file. History is queried read-only from Aside's Chromium `History` database. Google suggestions are requested only while using the Search Aside command.
 

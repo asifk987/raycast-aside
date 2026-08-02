@@ -8,7 +8,7 @@ type Input = {
 
 /** Open a blank Aside tab or open a URL in a new Aside tab. */
 export default async function tool(input: Input) {
-  if (input.url === undefined) {
+  if (!input.url?.trim()) {
     await createNewTab();
     return { ok: true as const, openedUrl: null };
   }

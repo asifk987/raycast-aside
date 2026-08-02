@@ -8,7 +8,7 @@
 /* eslint-disable @typescript-eslint/ban-types */
 
 type ExtensionPreferences = {
-  /** Aside Profile - Aside profile folder to read bookmarks and history from. */
+  /** Aside Profile - Default profile for bookmarks and history. Switch profiles from command dropdowns. */
   "profile": string
 }
 

@@ -1,11 +1,20 @@
-import { Action, ActionPanel, closeMainWindow, Icon, showHUD, showToast, Toast, Keyboard } from "@raycast/api";
+import {
+  Action,
+  ActionPanel,
+  closeMainWindow,
+  Icon,
+  type Image,
+  showHUD,
+  showToast,
+  Toast,
+  Keyboard,
+} from "@raycast/api";
 import type { MutatePromise } from "@raycast/utils";
 import type React from "react";
-import { closeAsideTabById, openUrlInAside, switchToAsideTabById } from "../lib/applescript";
-import { ASIDE_BUNDLE_ID } from "../lib/constants";
+import { closeAsideTabById, duplicateAsideTabById, focusAsideTabById, openUrlInAside } from "../lib/applescript";
 import { deduplicateTabs } from "../lib/tabs";
 import type { Bookmark, Tab } from "../lib/types";
-import { normalizeURL } from "../lib/url";
+import { normalizeAndValidateURL } from "../lib/url";
 
 interface TabActionProps {
   tab: Tab;
@@ -13,35 +22,75 @@ interface TabActionProps {
   pendingCloseIdsRef: React.MutableRefObject<Set<string>>;
 }
 
-// Primary: switch to the actual tab via its Aside AppleScript id.
-export function SwitchToTabAction({ tab }: { tab: Tab }) {
+// Primary: focus the actual tab via its Aside AppleScript id.
+export function FocusTabAction({ tab }: { tab: Tab }) {
   return (
     <Action
-      title="Switch to Tab"
+      title="Focus Tab"
       icon={Icon.AppWindow}
       onAction={async () => {
         await closeMainWindow();
-        const result = await switchToAsideTabById(tab.id);
+        const result = await focusAsideTabById(tab.id);
         if (result !== "success") {
-          await showHUD("Could not switch to Aside tab");
+          await showHUD("Could not focus Aside tab");
         }
       }}
     />
   );
 }
 
-// `Action.Open` with the Aside bundle id forces "open in Aside" semantics.
-export function OpenInAsideAction({ url, onOpen }: { url: string; onOpen?: () => void }) {
+interface OpenAsideUrlActionProps {
+  url: string;
+  title: string;
+  icon?: Image.ImageLike;
+  onOpen?: () => Promise<void> | void;
+}
+
+export function OpenAsideUrlAction({ url, title, icon = Icon.PlusCircle, onOpen }: OpenAsideUrlActionProps) {
   return (
-    <Action.Open
-      title="Open in Aside"
-      target={normalizeURL(url)}
-      application={ASIDE_BUNDLE_ID}
-      icon={Icon.PlusCircle}
-      shortcut={Keyboard.Shortcut.Common.OpenWith}
-      onOpen={onOpen}
+    <Action
+      title={title}
+      icon={icon}
+      onAction={async () => {
+        try {
+          await closeMainWindow();
+          await openUrlInAside(url);
+        } catch (error) {
+          console.error("OpenAsideUrlAction:", error);
+          await showHUD("Failed to open URL in Aside");
+          return;
+        }
+
+        try {
+          await onOpen?.();
+        } catch (error) {
+          console.error("OpenAsideUrlAction callback:", error);
+        }
+      }}
     />
   );
+}
+
+export function DuplicateTabAction({ tab }: { tab: Tab }) {
+  return (
+    <Action
+      title="Duplicate Tab"
+      icon={Icon.Duplicate}
+      onAction={async () => {
+        await closeMainWindow();
+        const result = await duplicateAsideTabById(tab.id);
+        if (result === "unsupported_url") {
+          await showHUD("This tab URL cannot be duplicated safely");
+        } else if (result !== "success") {
+          await showHUD("Could not duplicate Aside tab");
+        }
+      }}
+    />
+  );
+}
+
+export function OpenInNewTabAction({ url, onOpen }: { url: string; onOpen?: () => Promise<void> | void }) {
+  return <OpenAsideUrlAction title="Open in New Tab" url={url} onOpen={onOpen} />;
 }
 
 /**
@@ -110,21 +159,21 @@ function CreateQuicklinkAction({ url, name }: { url: string; name: string }) {
   );
 }
 
-export function ReloadAction({ subject, revalidate }: { subject: string; revalidate: () => Promise<unknown> }) {
+export function RefreshAction({ subject, revalidate }: { subject: string; revalidate: () => Promise<unknown> }) {
   return (
     <Action
-      title={`Reload ${subject}`}
+      title={`Refresh ${subject}`}
       icon={Icon.ArrowClockwise}
       shortcut={Keyboard.Shortcut.Common.Refresh}
       onAction={async () => {
-        await showToast({ style: Toast.Style.Animated, title: `Reloading ${subject.toLowerCase()}…` });
+        await showToast({ style: Toast.Style.Animated, title: `Refreshing ${subject.toLowerCase()}…` });
         try {
           await revalidate();
-          await showToast({ style: Toast.Style.Success, title: `${subject} reloaded` });
+          await showToast({ style: Toast.Style.Success, title: `Refreshed ${subject.toLowerCase()}` });
         } catch (error) {
           await showToast({
             style: Toast.Style.Failure,
-            title: `Failed to reload ${subject.toLowerCase()}`,
+            title: `Failed to refresh ${subject.toLowerCase()}`,
             message: error instanceof Error ? error.message : String(error),
           });
         }
@@ -213,36 +262,32 @@ export function ManagedDeduplicateTabsAction({ mutate, revalidate, pendingCloseI
   );
 }
 
-// Bookmark-flavored opener uses AppleScript to guarantee a new tab in the
-// frontmost window (rather than reusing whatever happens to be focused).
-// Ranking updates only after Aside accepts the open request.
 export function OpenBookmarkAction({ bookmark, onOpen }: { bookmark: Bookmark; onOpen?: () => Promise<void> | void }) {
-  return (
-    <Action
-      title="Open Bookmark"
-      icon={Icon.ArrowRight}
-      onAction={async () => {
-        try {
-          await closeMainWindow();
-          await openUrlInAside(bookmark.url);
-          if (onOpen) {
-            void Promise.resolve(onOpen()).catch((error) => console.error("OpenBookmarkAction ranking:", error));
-          }
-        } catch (error) {
-          console.error("OpenBookmarkAction:", error);
-          await showHUD("Failed to open Aside bookmark");
-        }
-      }}
-    />
-  );
+  return <OpenAsideUrlAction title="Open Bookmark" url={bookmark.url} icon={Icon.ArrowRight} onOpen={onOpen} />;
 }
 
-export function OpenInDefaultBrowserAction({ url }: { url: string }) {
+export function OpenInDefaultBrowserAction({ url, onOpen }: { url: string; onOpen?: () => Promise<void> | void }) {
+  let normalizedUrl: string;
+  try {
+    normalizedUrl = normalizeAndValidateURL(url);
+  } catch {
+    return null;
+  }
+
   return (
     <Action.OpenInBrowser
       title="Open in Default Browser"
-      url={normalizeURL(url)}
+      url={normalizedUrl}
       shortcut={{ modifiers: ["cmd", "opt"], key: "o" }}
+      onOpen={() => {
+        try {
+          void Promise.resolve(onOpen?.()).catch((error) =>
+            console.error("OpenInDefaultBrowserAction callback:", error),
+          );
+        } catch (error) {
+          console.error("OpenInDefaultBrowserAction callback:", error);
+        }
+      }}
     />
   );
 }

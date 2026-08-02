@@ -1,4 +1,4 @@
-import { switchToAsideTabById } from "../lib/applescript";
+import { focusAsideTabById } from "../lib/applescript";
 import { requireNonEmpty } from "../lib/tool-input";
 
 type Input = {
@@ -6,8 +6,8 @@ type Input = {
   tabId: string;
 };
 
-/** Switch to an Aside tab using the exact live ID returned by a tab read tool. */
+/** Focus an Aside tab using the exact live ID returned by a tab read tool. */
 export default async function tool(input: Input) {
   const tabId = requireNonEmpty(input.tabId, "Tab ID");
-  return { tabId, status: await switchToAsideTabById(tabId) };
+  return { tabId, status: await focusAsideTabById(tabId) };
 }

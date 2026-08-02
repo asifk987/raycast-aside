@@ -1,19 +1,16 @@
 import { Action, ActionPanel, getPreferenceValues, Icon, List, showToast, Toast } from "@raycast/api";
 import { getFavicon, useFrecencySorting, usePromise } from "@raycast/utils";
 import { useMemo, useState } from "react";
-import {
-  OpenBookmarkAction,
-  OpenInDefaultBrowserAction,
-  OpenInAsideAction,
-  ReloadAction,
-  UrlActions,
-} from "./components/actions";
+import { OpenBookmarkAction, OpenInDefaultBrowserAction, RefreshAction, UrlActions } from "./components/actions";
+import { ProfileDropdown } from "./components/profile-dropdown";
 import { getBookmarks } from "./lib/bookmarks";
+import { useAsideProfiles } from "./lib/profiles";
 import { filterSearchable } from "./lib/search";
 
 export default function SearchBookmarks() {
   const [searchText, setSearchText] = useState("");
-  const { profile } = getPreferenceValues<Preferences.SearchBookmarks>();
+  const { profile: configuredProfile } = getPreferenceValues<Preferences.SearchBookmarks>();
+  const { profile, setProfile, profiles, isLoading: isLoadingProfiles } = useAsideProfiles(configuredProfile);
   const { data, isLoading, error, revalidate } = usePromise(getBookmarks, [profile], {
     onError(err) {
       showToast({ style: Toast.Style.Failure, title: "Could not read bookmarks", message: err.message });
@@ -42,32 +39,28 @@ export default function SearchBookmarks() {
     [data],
   );
   const filteredBookmarks = filterSearchable(sortedBookmarks, searchText, (bookmark) => bookmark.folder);
-  if (error && !isLoading) {
-    return (
-      <List>
+
+  return (
+    <List
+      isLoading={isLoading || isLoadingProfiles}
+      searchText={searchText}
+      onSearchTextChange={setSearchText}
+      searchBarPlaceholder="Search Aside bookmarks…"
+      searchBarAccessory={<ProfileDropdown profiles={profiles} value={profile} onChange={setProfile} />}
+      filtering={false}
+    >
+      {error && !isLoading ? (
         <List.EmptyView
           icon={Icon.XMarkCircle}
           title="Failed to Load Bookmarks"
           description={error.message}
           actions={
             <ActionPanel>
-              <ReloadAction subject="Bookmarks" revalidate={revalidate} />
+              <RefreshAction subject="Bookmarks" revalidate={revalidate} />
             </ActionPanel>
           }
         />
-      </List>
-    );
-  }
-
-  return (
-    <List
-      isLoading={isLoading}
-      searchText={searchText}
-      onSearchTextChange={setSearchText}
-      searchBarPlaceholder="Search Aside bookmarks…"
-      filtering={false}
-    >
-      {filteredBookmarks.length === 0 && !isLoading ? (
+      ) : filteredBookmarks.length === 0 && !isLoading ? (
         <List.EmptyView
           icon={Icon.Bookmark}
           title="No Bookmarks Found"
@@ -85,14 +78,10 @@ export default function SearchBookmarks() {
               <ActionPanel>
                 <ActionPanel.Section>
                   <OpenBookmarkAction bookmark={bookmark} onOpen={() => visitItem(bookmark)} />
-                  <OpenInAsideAction
-                    url={bookmark.url}
-                    onOpen={() => void visitItem(bookmark).catch((error) => console.error("Bookmark ranking:", error))}
-                  />
+                  <OpenInDefaultBrowserAction url={bookmark.url} onOpen={() => visitItem(bookmark)} />
                 </ActionPanel.Section>
                 <UrlActions url={bookmark.url} title={bookmark.title || bookmark.url} />
                 <ActionPanel.Section title="Bookmark">
-                  <OpenInDefaultBrowserAction url={bookmark.url} />
                   <Action.CopyToClipboard
                     title="Copy Bookmarks as JSON"
                     icon={Icon.Clipboard}
@@ -104,7 +93,7 @@ export default function SearchBookmarks() {
                     icon={Icon.ArrowCounterClockwise}
                     onAction={() => resetRanking(bookmark)}
                   />
-                  <ReloadAction subject="Bookmarks" revalidate={revalidate} />
+                  <RefreshAction subject="Bookmarks" revalidate={revalidate} />
                 </ActionPanel.Section>
               </ActionPanel>
             }
