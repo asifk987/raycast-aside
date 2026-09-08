@@ -72,9 +72,7 @@ export default function SearchAside(props: LaunchProps) {
       searchText={searchText}
       onSearchTextChange={setSearchText}
       searchBarPlaceholder="Search tabs, bookmarks, history, or the web…"
-      searchBarAccessory={
-        <ProfileDropdown profiles={profiles} value={profile} onChange={setProfile} tooltip="History Profile" />
-      }
+      searchBarAccessory={<ProfileDropdown profiles={profiles} value={profile} onChange={setProfile} />}
       filtering={false}
       throttle
     >

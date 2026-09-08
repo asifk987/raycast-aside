@@ -27,12 +27,11 @@ interface ProfileDropdownProps {
   profiles: AsideProfile[];
   value: string;
   onChange: (profile: string) => void;
-  tooltip?: string;
 }
 
-export function ProfileDropdown({ profiles, value, onChange, tooltip = "Aside Profile" }: ProfileDropdownProps) {
+export function ProfileDropdown({ profiles, value, onChange }: ProfileDropdownProps) {
   return (
-    <List.Dropdown tooltip={tooltip} value={value} onChange={onChange}>
+    <List.Dropdown tooltip="Aside Profile" value={value} onChange={onChange}>
       {profiles.map((profile) => (
         <List.Dropdown.Item
           key={profile.directory}

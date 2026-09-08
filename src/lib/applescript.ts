@@ -20,6 +20,7 @@ export interface AsideTabSnapshotResult {
 
 export type AsideTabActionResult = "success" | "not_found" | "not_running" | "unsupported_url" | "failed";
 
+// "not_found" means no tab matched; an error thrown by the action itself becomes "failed".
 async function runTabAction(script: string, operation: string): Promise<AsideTabActionResult> {
   try {
     const status = (await runAppleScript(script, { timeout: APPLESCRIPT_TIMEOUT_MS })).trim();
@@ -33,8 +34,9 @@ async function runTabAction(script: string, operation: string): Promise<AsideTab
 }
 
 function parseSnapshotRecord(record: string): AsideTabSnapshot | undefined {
-  const [id, title = "", url = "", active = "false", windowId = "", windowIndex, tabIndex, windowMode = ""] =
-    record.split("\x1F");
+  const fields = record.split("\x1F");
+  if (fields.length !== 8) return undefined;
+  const [id, title, url, active, windowId, windowIndex, tabIndex, windowMode] = fields;
   if (!id || !windowIndex || !tabIndex) return undefined;
 
   const parsedWindowIndex = Number(windowIndex);
@@ -56,6 +58,12 @@ function parseSnapshotRecord(record: string): AsideTabSnapshot | undefined {
 /** Read a complete live tab snapshot without activating Aside. */
 export async function getAsideTabSnapshot(): Promise<AsideTabSnapshotResult> {
   const script = `
+    on sanitize(value)
+      set AppleScript's text item delimiters to {character id 30, character id 31}
+      set parts to text items of value
+      set AppleScript's text item delimiters to ""
+      return parts as text
+    end sanitize
     set fieldSep to character id 31
     set recordSep to character id 30
     tell application "Aside"
@@ -88,10 +96,10 @@ export async function getAsideTabSnapshot(): Promise<AsideTabSnapshotResult> {
             set tTitle to ""
             set tUrl to ""
             try
-              set tTitle to item tabPosition of tabTitles as text
+              set tTitle to my sanitize(item tabPosition of tabTitles as text)
             end try
             try
-              set tUrl to item tabPosition of tabUrls as text
+              set tUrl to my sanitize(item tabPosition of tabUrls as text)
             end try
             set tActive to (tId is activeId) as text
             set end of output to tId & fieldSep & tTitle & fieldSep & tUrl & fieldSep & tActive & fieldSep & wId & fieldSep & windowPosition & fieldSep & tabPosition & fieldSep & wMode
@@ -125,24 +133,26 @@ export async function focusAsideTabById(asideId: string): Promise<AsideTabAction
   const script = `
     tell application "Aside"
       if not running then return "not_running"
-      set foundTab to false
       repeat with w in windows
-        set tabIndex to 0
-        repeat with t in tabs of w
-          set tabIndex to tabIndex + 1
+        set tabIds to {}
+        try
+          set tabIds to id of every tab of w
+        end try
+        repeat with tabIndex from 1 to count of tabIds
+          set tId to ""
           try
-            if (id of t as text) is "${id}" then
-              set active tab index of w to tabIndex
-              set index of w to 1
-              activate
-              set foundTab to true
-              exit repeat
-            end if
+            set tId to item tabIndex of tabIds as text
           end try
+          if tId is "${id}" then
+            if (id of tab tabIndex of w as text) is not "${id}" then return "failed"
+            set active tab index of w to tabIndex
+            set index of w to 1
+            activate
+            return "success"
+          end if
         end repeat
-        if foundTab then exit repeat
       end repeat
-      if foundTab then return "success" else return "not_found"
+      return "not_found"
     end tell
   `;
   return runTabAction(script, "focusAsideTabById");
@@ -161,19 +171,26 @@ export async function duplicateAsideTabById(asideId: string): Promise<AsideTabAc
     tell application "Aside"
       if not running then return "not_running"
       repeat with w in windows
-        repeat with t in tabs of w
+        set tabIds to {}
+        try
+          set tabIds to id of every tab of w
+        end try
+        repeat with tabIndex from 1 to count of tabIds
+          set tId to ""
           try
-            if (id of t as text) is "${id}" then
-              set targetUrl to URL of t as text
-              if targetUrl is "" then return "unsupported_url"
-              if not (${allowedUrlCondition}) then return "unsupported_url"
-              tell w to make new tab with properties {URL:targetUrl}
-              set active tab index of w to count of tabs of w
-              set index of w to 1
-              activate
-              return "success"
-            end if
+            set tId to item tabIndex of tabIds as text
           end try
+          if tId is "${id}" then
+            if (id of tab tabIndex of w as text) is not "${id}" then return "failed"
+            set targetUrl to URL of tab tabIndex of w as text
+            if targetUrl is "" then return "unsupported_url"
+            if not (${allowedUrlCondition}) then return "unsupported_url"
+            tell w to make new tab with properties {URL:targetUrl}
+            set active tab index of w to count of tabs of w
+            set index of w to 1
+            activate
+            return "success"
+          end if
         end repeat
       end repeat
       return "not_found"
@@ -190,20 +207,24 @@ export async function closeAsideTabById(asideId: string): Promise<AsideTabAction
   const script = `
     tell application "Aside"
       if not running then return "not_running"
-      set foundTab to false
       repeat with w in windows
-        repeat with t in tabs of w
+        set tabIds to {}
+        try
+          set tabIds to id of every tab of w
+        end try
+        repeat with tabIndex from 1 to count of tabIds
+          set tId to ""
           try
-            if (id of t as text) is "${id}" then
-              close t
-              set foundTab to true
-              exit repeat
-            end if
+            set tId to item tabIndex of tabIds as text
           end try
+          if tId is "${id}" then
+            if (id of tab tabIndex of w as text) is not "${id}" then return "failed"
+            close tab tabIndex of w
+            return "success"
+          end if
         end repeat
-        if foundTab then exit repeat
       end repeat
-      if foundTab then return "success" else return "not_found"
+      return "not_found"
     end tell
   `;
   return runTabAction(script, "closeAsideTabById");
@@ -216,13 +237,20 @@ export async function reloadAsideTabById(asideId: string): Promise<AsideTabActio
     tell application "Aside"
       if not running then return "not_running"
       repeat with w in windows
-        repeat with t in tabs of w
+        set tabIds to {}
+        try
+          set tabIds to id of every tab of w
+        end try
+        repeat with tabIndex from 1 to count of tabIds
+          set tId to ""
           try
-            if (id of t as text) is "${id}" then
-              reload t
-              return "success"
-            end if
+            set tId to item tabIndex of tabIds as text
           end try
+          if tId is "${id}" then
+            if (id of tab tabIndex of w as text) is not "${id}" then return "failed"
+            reload tab tabIndex of w
+            return "success"
+          end if
         end repeat
       end repeat
       return "not_found"

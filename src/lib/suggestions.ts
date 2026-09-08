@@ -25,7 +25,11 @@ function buildSeedSuggestions(searchText: string): Suggestion[] {
   if (!searchText.trim()) return [];
   const out: Suggestion[] = [];
   if (isURL(searchText)) {
-    out.push({ id: "url-direct", query: searchText, url: normalizeURL(searchText), type: "url" });
+    try {
+      out.push({ id: "url-direct", query: searchText, url: normalizeURL(searchText), type: "url" });
+    } catch {
+      // Not openable as a URL; the "Search Google" row below still commits the text.
+    }
   }
   out.push({
     id: "search-default",

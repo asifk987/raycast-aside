@@ -7,7 +7,7 @@ const BARE_HOST_PATTERN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\
 
 // Heuristic URL detection (domain.tld or localhost), tolerant of missing protocol.
 const URL_PATTERN =
-  /^(?:(?:https?|ftp):\/\/\S+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:[/:?#]\S*)?|localhost(?::\d+)?(?:\/\S*)?)$/i;
+  /^(?:(?:https?|ftp):\/\/\S+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?|localhost(?::\d+)?(?:[/?#]\S*)?)$/i;
 
 export function isURL(value: string): boolean {
   if (!value) return false;

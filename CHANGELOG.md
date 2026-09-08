@@ -8,6 +8,14 @@
 - Added total match counts to Search Aside's 25-item history preview.
 - Renamed the non-pinned tab section from "Other Tabs" to "Open Tabs" for clarity.
 - Added stable-color duotone avatars to profile switchers.
+- Upgraded to the Raycast API 2.x line for the Raycast v2 app.
+- Fixed Search Aside crashing when the search text looks like a host followed by a colon and a path.
+- Kept redirect hops hidden in history after their destination is visited again, and filter history before collapsing redirects.
+- Deduplicate Tabs now keeps pinned tabs, skips blank tabs, checks normal and incognito windows separately, and always asks before closing.
+- Tab actions now report a real failure instead of "not found", and find the tab with one read per window.
+- Pinned state is read from the newest session file of every profile.
+- History errors now include the underlying cause.
+- Hardened the live tab snapshot against separator characters in page titles.
 
 ## [Initial Version] - 2026-08-19
 

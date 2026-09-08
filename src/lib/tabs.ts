@@ -61,11 +61,19 @@ export function filterLiveTabs(tabs: LiveTab[], query = ""): LiveTab[] {
   return filterSearchable(tabs, query);
 }
 
-export function planDuplicateTabs<T extends { url: string }>(tabs: T[]): T[] {
-  const seenUrls = new Set<string>();
-  return tabs.filter((tab) => {
-    if (seenUrls.has(tab.url)) return true;
-    seenUrls.add(tab.url);
+/**
+ * Later exact-URL copies within one window mode. Pinned tabs, blank tabs, and tabs whose
+ * window mode is unknown are never closed. Pinned state is best-effort persisted data.
+ */
+export function planDuplicateTabs<T extends { url: string; windowMode: string; isPinned: boolean }>(tabs: T[]): T[] {
+  const keyOf = (tab: T) => `${tab.windowMode}\n${tab.url}`;
+  const eligible = tabs.filter((tab) => tab.url && tab.windowMode);
+  const seenKeys = new Set(eligible.filter((tab) => tab.isPinned).map(keyOf));
+  return eligible.filter((tab) => {
+    if (tab.isPinned) return false;
+    const key = keyOf(tab);
+    if (seenKeys.has(key)) return true;
+    seenKeys.add(key);
     return false;
   });
 }
@@ -77,11 +85,11 @@ export interface TabDeduplicationResult {
   failedIds: string[];
 }
 
-/** Re-read current tabs, preserve the first exact URL match, and close the rest. */
+/** Re-read current tabs and close the duplicates chosen by planDuplicateTabs. */
 export async function deduplicateTabs(options?: {
   onPlanned?: (duplicates: { id: string }[]) => Promise<void> | void;
 }): Promise<TabDeduplicationResult> {
-  const snapshot = await getAsideTabSnapshot();
+  const snapshot = await getLiveTabSnapshot();
   const duplicates = planDuplicateTabs(snapshot.tabs);
   await options?.onPlanned?.(duplicates);
 

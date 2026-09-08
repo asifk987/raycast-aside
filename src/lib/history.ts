@@ -40,54 +40,46 @@ function buildHistoryQuery(searchText: string, limit: number, options: HistoryQu
 
   const searchPredicate = terms.length
     ? terms
-        .map(
-          (term) =>
-            `(visible_history.url LIKE '%${term}%' ESCAPE '\\' OR visible_history.title LIKE '%${term}%' ESCAPE '\\')`,
-        )
+        .map((term) => `(urls.url LIKE '%${term}%' ESCAPE '\\' OR urls.title LIKE '%${term}%' ESCAPE '\\')`)
         .join(" AND ")
     : "1";
 
   const totalMatchesColumn = options.includeTotalMatches ? ", COUNT(*) OVER() AS totalMatches" : "";
 
-  // Redirect hops share a timestamp. Keep only final destinations, while preserving URLs
-  // without a matching local visit and unrelated navigations that share a title or time.
+  // Hide a URL whose latest visit was the source of a redirect hop recorded at the same
+  // visit timestamp, so redirect chains show their destination only.
   return `
-    WITH canonical_visits AS MATERIALIZED (
-      SELECT urls.id,
-            urls.url,
-            urls.title,
-            urls.last_visit_time,
-            current_visit.id AS visit_id,
-            current_visit.from_visit,
-            current_visit.transition
+    WITH matched AS (
+      SELECT id, url, title, last_visit_time
       FROM urls
-      LEFT JOIN visits AS current_visit
-        ON current_visit.id = (
-          SELECT MAX(candidate.id)
-          FROM visits AS candidate
-          WHERE candidate.url = urls.id
-            AND candidate.visit_time = urls.last_visit_time
-        )
-      WHERE urls.last_visit_time > 0
+      WHERE last_visit_time > 0 AND ${searchPredicate}
     ),
     visible_history AS (
-      SELECT current.id, current.url, current.title, current.last_visit_time, current.visit_id
-      FROM canonical_visits AS current
-      WHERE current.visit_id IS NULL
-        OR NOT EXISTS (
-          SELECT 1
-          FROM canonical_visits AS child
-          WHERE child.from_visit = current.visit_id
-            AND child.last_visit_time = current.last_visit_time
-            AND (child.transition & 0xC0000000) != 0
-        )
+      SELECT matched.id,
+             matched.url,
+             matched.title,
+             matched.last_visit_time,
+             (
+               SELECT MAX(candidate.id)
+               FROM visits AS candidate
+               WHERE candidate.url = matched.id
+                 AND candidate.visit_time = matched.last_visit_time
+             ) AS visit_id
+      FROM matched
     )
     SELECT id, url, title, ${TIME_EXPR} AS lastVisitedAt${totalMatchesColumn}
     FROM visible_history
-    WHERE ${searchPredicate}
+    WHERE visit_id IS NULL
+      OR NOT EXISTS (
+        SELECT 1
+        FROM visits AS hop
+        WHERE hop.from_visit = visible_history.visit_id
+          AND hop.visit_time = visible_history.last_visit_time
+          AND (hop.transition & 0xC0000000) != 0
+      )
     ORDER BY visible_history.last_visit_time DESC,
-            visible_history.visit_id DESC,
-            visible_history.id DESC
+             visible_history.visit_id DESC,
+             visible_history.id DESC
     LIMIT ${Math.max(1, Math.floor(limit))};
   `;
 }
@@ -125,10 +117,10 @@ export async function searchHistory(searchText = "", limit = 20): Promise<Histor
       totalMatches: rows[0]?.totalMatches ?? 0,
       entries: rows.map(mapHistoryRow),
     };
-  } catch {
-    throw new Error(
-      `Could not read Aside History for profile "${profile}". Check the profile setting and Raycast Full Disk Access.`,
-    );
+  } catch (error) {
+    console.error("searchHistory:", error);
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`Could not read Aside History for profile "${profile}": ${detail}`);
   }
 }
 
