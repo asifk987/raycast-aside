@@ -9,6 +9,9 @@ import { ASIDE_URL_SCHEMES, normalizeAsideURL } from "./url";
 // unique-per-session string we can round-trip back into AS to act on the exact
 // tab. URL-based matching breaks on duplicates.
 
+// Target Aside by bundle ID. A name lookup can resolve to another installed browser.
+const ASIDE_APP = `application id "${ASIDE_BUNDLE_ID}"`;
+
 function escape(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
@@ -21,7 +24,31 @@ export interface AsideTabSnapshotResult {
 export type AsideTabActionResult = "success" | "not_found" | "not_running" | "unsupported_url" | "failed";
 
 // "not_found" means no tab matched; an error thrown by the action itself becomes "failed".
-async function runTabAction(script: string, operation: string): Promise<AsideTabActionResult> {
+async function runExactTabAction(asideId: string, operation: string, action: string): Promise<AsideTabActionResult> {
+  const id = escape(asideId);
+  const script = `
+    tell ${ASIDE_APP}
+      if not running then return "not_running"
+      repeat with w in windows
+        set tabIds to {}
+        try
+          set tabIds to id of every tab of w
+        end try
+        repeat with tabIndex from 1 to count of tabIds
+          set tId to ""
+          try
+            set tId to item tabIndex of tabIds as text
+          end try
+          if tId is "${id}" then
+            if (id of tab tabIndex of w as text) is not "${id}" then return "failed"
+            ${action}
+            return "success"
+          end if
+        end repeat
+      end repeat
+      return "not_found"
+    end tell
+  `;
   try {
     const status = (await runAppleScript(script, { timeout: APPLESCRIPT_TIMEOUT_MS })).trim();
     return status === "success" || status === "not_found" || status === "not_running" || status === "unsupported_url"
@@ -66,7 +93,7 @@ export async function getAsideTabSnapshot(): Promise<AsideTabSnapshotResult> {
     end sanitize
     set fieldSep to character id 31
     set recordSep to character id 30
-    tell application "Aside"
+    tell ${ASIDE_APP}
       if not running then return "not_running"
       set output to {"running"}
       set windowPosition to 0
@@ -129,33 +156,13 @@ export async function getAsideTabSnapshot(): Promise<AsideTabSnapshotResult> {
  * bring it forward because Aside does not expose a tab selection command.
  */
 export async function focusAsideTabById(asideId: string): Promise<AsideTabActionResult> {
-  const id = escape(asideId);
-  const script = `
-    tell application "Aside"
-      if not running then return "not_running"
-      repeat with w in windows
-        set tabIds to {}
-        try
-          set tabIds to id of every tab of w
-        end try
-        repeat with tabIndex from 1 to count of tabIds
-          set tId to ""
-          try
-            set tId to item tabIndex of tabIds as text
-          end try
-          if tId is "${id}" then
-            if (id of tab tabIndex of w as text) is not "${id}" then return "failed"
-            set active tab index of w to tabIndex
-            set index of w to 1
-            activate
-            return "success"
-          end if
-        end repeat
-      end repeat
-      return "not_found"
-    end tell
-  `;
-  return runTabAction(script, "focusAsideTabById");
+  return runExactTabAction(
+    asideId,
+    "focusAsideTabById",
+    `set active tab index of w to tabIndex
+    set index of w to 1
+    activate`,
+  );
 }
 
 /**
@@ -163,100 +170,32 @@ export async function focusAsideTabById(asideId: string): Promise<AsideTabAction
  * incognito window isolation without relying on Aside's broken duplicate verb.
  */
 export async function duplicateAsideTabById(asideId: string): Promise<AsideTabActionResult> {
-  const id = escape(asideId);
   const allowedUrlCondition = ASIDE_URL_SCHEMES.map((scheme) => `targetUrl starts with "${escape(scheme)}"`).join(
     " or ",
   );
-  const script = `
-    tell application "Aside"
-      if not running then return "not_running"
-      repeat with w in windows
-        set tabIds to {}
-        try
-          set tabIds to id of every tab of w
-        end try
-        repeat with tabIndex from 1 to count of tabIds
-          set tId to ""
-          try
-            set tId to item tabIndex of tabIds as text
-          end try
-          if tId is "${id}" then
-            if (id of tab tabIndex of w as text) is not "${id}" then return "failed"
-            set targetUrl to URL of tab tabIndex of w as text
-            if targetUrl is "" then return "unsupported_url"
-            if not (${allowedUrlCondition}) then return "unsupported_url"
-            tell w to make new tab with properties {URL:targetUrl}
-            set active tab index of w to count of tabs of w
-            set index of w to 1
-            activate
-            return "success"
-          end if
-        end repeat
-      end repeat
-      return "not_found"
-    end tell
-  `;
-  return runTabAction(script, "duplicateAsideTabById");
+  return runExactTabAction(
+    asideId,
+    "duplicateAsideTabById",
+    `set targetUrl to URL of tab tabIndex of w as text
+    if targetUrl is "" then return "unsupported_url"
+    if not (${allowedUrlCondition}) then return "unsupported_url"
+    tell w to make new tab with properties {URL:targetUrl}
+    set active tab index of w to count of tabs of w
+    set index of w to 1
+    activate`,
+  );
 }
 
 /**
  * Close a tab by its Aside id.
  */
 export async function closeAsideTabById(asideId: string): Promise<AsideTabActionResult> {
-  const id = escape(asideId);
-  const script = `
-    tell application "Aside"
-      if not running then return "not_running"
-      repeat with w in windows
-        set tabIds to {}
-        try
-          set tabIds to id of every tab of w
-        end try
-        repeat with tabIndex from 1 to count of tabIds
-          set tId to ""
-          try
-            set tId to item tabIndex of tabIds as text
-          end try
-          if tId is "${id}" then
-            if (id of tab tabIndex of w as text) is not "${id}" then return "failed"
-            close tab tabIndex of w
-            return "success"
-          end if
-        end repeat
-      end repeat
-      return "not_found"
-    end tell
-  `;
-  return runTabAction(script, "closeAsideTabById");
+  return runExactTabAction(asideId, "closeAsideTabById", "close tab tabIndex of w");
 }
 
 /** Reload a tab by its current session-scoped Aside id. */
 export async function reloadAsideTabById(asideId: string): Promise<AsideTabActionResult> {
-  const id = escape(asideId);
-  const script = `
-    tell application "Aside"
-      if not running then return "not_running"
-      repeat with w in windows
-        set tabIds to {}
-        try
-          set tabIds to id of every tab of w
-        end try
-        repeat with tabIndex from 1 to count of tabIds
-          set tId to ""
-          try
-            set tId to item tabIndex of tabIds as text
-          end try
-          if tId is "${id}" then
-            if (id of tab tabIndex of w as text) is not "${id}" then return "failed"
-            reload tab tabIndex of w
-            return "success"
-          end if
-        end repeat
-      end repeat
-      return "not_found"
-    end tell
-  `;
-  return runTabAction(script, "reloadAsideTabById");
+  return runExactTabAction(asideId, "reloadAsideTabById", "reload tab tabIndex of w");
 }
 
 export async function closeAsideTabsById(asideIds: string[]): Promise<string[]> {
@@ -268,7 +207,7 @@ export async function closeAsideTabsById(asideIds: string[]): Promise<string[]> 
     set idsToClose to {${idList}}
     set closedIds to {}
     set sep to character id 31
-    tell application "Aside"
+    tell ${ASIDE_APP}
       if not running then return ""
       repeat with windowIndex from (count windows) to 1 by -1
         set w to window windowIndex
@@ -309,8 +248,8 @@ export async function openUrlInAside(url: string): Promise<void> {
   const script = `
     on run argv
     set targetUrl to item 1 of argv
-    if application "Aside" is not running then return "not_running"
-    tell application "Aside"
+    if ${ASIDE_APP} is not running then return "not_running"
+    tell ${ASIDE_APP}
       activate
       if (count of windows) is 0 then make new window
       tell window 1
@@ -326,7 +265,7 @@ export async function openUrlInAside(url: string): Promise<void> {
 
 export async function createNewTab(): Promise<void> {
   const script = `
-    tell application "Aside"
+    tell ${ASIDE_APP}
       activate
       if (count of windows) is 0 then
         make new window
@@ -340,7 +279,7 @@ export async function createNewTab(): Promise<void> {
 
 export async function createNewWindow(): Promise<void> {
   const script = `
-    tell application "Aside"
+    tell ${ASIDE_APP}
       make new window
       activate
     end tell
@@ -350,7 +289,7 @@ export async function createNewWindow(): Promise<void> {
 
 export async function createNewIncognitoWindow(): Promise<void> {
   const script = `
-    tell application "Aside"
+    tell ${ASIDE_APP}
       make new window with properties {mode:"incognito"}
       activate
     end tell

@@ -18,6 +18,10 @@ declare type Preferences = ExtensionPreferences
 declare namespace Preferences {
   /** Preferences accessible in the `search-web` command */
   export type SearchWeb = ExtensionPreferences & {}
+  /** Preferences accessible in the `search-tabs` command */
+  export type SearchTabs = ExtensionPreferences & {}
+  /** Preferences accessible in the `search-sessions` command */
+  export type SearchSessions = ExtensionPreferences & {}
   /** Preferences accessible in the `search-bookmarks` command */
   export type SearchBookmarks = ExtensionPreferences & {}
   /** Preferences accessible in the `search-history` command */
@@ -33,6 +37,10 @@ declare namespace Preferences {
 declare namespace Arguments {
   /** Arguments passed to the `search-web` command */
   export type SearchWeb = {}
+  /** Arguments passed to the `search-tabs` command */
+  export type SearchTabs = {}
+  /** Arguments passed to the `search-sessions` command */
+  export type SearchSessions = {}
   /** Arguments passed to the `search-bookmarks` command */
   export type SearchBookmarks = {}
   /** Arguments passed to the `search-history` command */

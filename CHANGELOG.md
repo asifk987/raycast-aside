@@ -1,13 +1,10 @@
 # Aside Changelog
 
-## [Search Improvements] - {PR_MERGE_DATE}
+## [Tab Reliability] - {PR_MERGE_DATE}
 
-- Added profile-aware bookmark results to Search Aside, with shared ranking and a five-item preview before typing.
-- Collapsed Chromium redirect chains to their final destinations without hiding independent visits that share a title or timestamp.
-- Made live tab loading significantly faster by fetching Aside tab details in bulk.
-- Added total match counts to Search Aside's 25-item history preview.
-- Renamed the non-pinned tab section from "Other Tabs" to "Open Tabs" for clarity.
-- Added stable-color duotone avatars to profile switchers.
+- Added a Search Tabs command for finding and acting on open tabs, with a profile filter that starts on All Profiles.
+- Added a Search Agent Sessions command for reading, following up on, stopping, archiving, and deleting Aside agent sessions through the Aside CLI.
+- Fixed tab commands reaching a different Chromium browser instead of Aside on some Macs.
 - Upgraded to the Raycast API 2.x line for the Raycast v2 app.
 - Fixed Search Aside crashing when the search text looks like a host followed by a colon and a path.
 - Kept redirect hops hidden in history after their destination is visited again, and filter history before collapsing redirects.
@@ -16,6 +13,17 @@
 - Pinned state is read from the newest session file of every profile.
 - History errors now include the underlying cause.
 - Hardened the live tab snapshot against separator characters in page titles.
+- Raycast AI now retries a cut-off tab search at the maximum limit before asking you to narrow it.
+- Closing a single tab with Raycast AI no longer asks for confirmation. Deduplicate Tabs still does.
+
+## [Search Improvements] - 2026-08-30
+
+- Added profile-aware bookmark results to Search Aside, with shared ranking and a five-item preview before typing.
+- Collapsed Chromium redirect chains to their final destinations without hiding independent visits that share a title or timestamp.
+- Made live tab loading significantly faster by fetching Aside tab details in bulk.
+- Added total match counts to Search Aside's 25-item history preview.
+- Renamed the non-pinned tab section from "Other Tabs" to "Open Tabs" for clarity.
+- Added stable-color duotone avatars to profile switchers.
 
 ## [Initial Version] - 2026-08-19
 

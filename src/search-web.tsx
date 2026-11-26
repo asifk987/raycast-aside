@@ -5,7 +5,7 @@ import { OpenAsideUrlAction, OpenInDefaultBrowserAction, RefreshAction, UrlActio
 import { BookmarkListItem } from "./components/bookmark-list-item";
 import { HistoryListItem } from "./components/history-list-item";
 import { ProfileDropdown } from "./components/profile-dropdown";
-import { TabListItem } from "./components/tab-list-item";
+import { TabSection } from "./components/tab-list-item";
 import { filterBookmarks, useProfileBookmarks } from "./lib/bookmarks";
 import { SEARCH } from "./lib/constants";
 import { useHistorySearch } from "./lib/history";
@@ -95,19 +95,13 @@ export default function SearchAside(props: LaunchProps) {
         </List.Section>
       )}
 
-      {pinnedTabs.length > 0 && (
-        <List.Section title="Pinned Tabs" subtitle={`${pinnedTabs.length}`}>
-          {pinnedTabs.map((tab) => (
-            <TabListItem
-              key={tab.id}
-              tab={tab}
-              mutate={mutate}
-              revalidate={revalidate}
-              pendingCloseIdsRef={pendingCloseIdsRef}
-            />
-          ))}
-        </List.Section>
-      )}
+      <TabSection
+        title="Pinned Tabs"
+        tabs={pinnedTabs}
+        mutate={mutate}
+        revalidate={revalidate}
+        pendingCloseIdsRef={pendingCloseIdsRef}
+      />
 
       {!isLoadingBookmarks && bookmarksError && (
         <UnavailableSection
@@ -139,19 +133,13 @@ export default function SearchAside(props: LaunchProps) {
         <UnavailableSection title="Open Tabs" error={tabsError} refreshSubject="Tab List" revalidate={revalidate} />
       )}
 
-      {unpinnedTabs.length > 0 && (
-        <List.Section title="Open Tabs" subtitle={`${unpinnedTabs.length}`}>
-          {unpinnedTabs.map((tab) => (
-            <TabListItem
-              key={tab.id}
-              tab={tab}
-              mutate={mutate}
-              revalidate={revalidate}
-              pendingCloseIdsRef={pendingCloseIdsRef}
-            />
-          ))}
-        </List.Section>
-      )}
+      <TabSection
+        title="Open Tabs"
+        tabs={unpinnedTabs}
+        mutate={mutate}
+        revalidate={revalidate}
+        pendingCloseIdsRef={pendingCloseIdsRef}
+      />
 
       {isHistoryReady && historyError && (
         <UnavailableSection

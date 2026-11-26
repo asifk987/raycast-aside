@@ -48,6 +48,32 @@
       ]
     },
     {
+      "name": "search-tabs",
+      "title": "Search Tabs",
+      "subtitle": "Aside",
+      "description": "Search open Aside tabs and focus, duplicate, or close them.",
+      "mode": "view",
+      "keywords": [
+        "open",
+        "windows",
+        "switch"
+      ]
+    },
+    {
+      "name": "search-sessions",
+      "title": "Search Agent Sessions",
+      "subtitle": "Aside",
+      "description": "Read, follow up on, stop, archive, or delete Aside agent sessions. Requires the Aside CLI.",
+      "mode": "view",
+      "keywords": [
+        "agent",
+        "tasks",
+        "chats",
+        "ai",
+        "cli"
+      ]
+    },
+    {
       "name": "search-bookmarks",
       "title": "Search Bookmarks",
       "subtitle": "Aside",
@@ -164,16 +190,16 @@
     }
   ],
   "dependencies": {
-    "@raycast/api": "^2.2.0",
-    "@raycast/utils": "^2.3.1"
+    "@raycast/api": "^2.13.1",
+    "@raycast/utils": "^2.3.3"
   },
   "devDependencies": {
     "@raycast/eslint-config": "^2.2.0",
-    "@types/node": "22.19.17",
-    "@types/react": "19.0.10",
-    "eslint": "^9.22.0",
-    "prettier": "^3.5.3",
-    "typescript": "^5.8.2"
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "eslint": "^9.39.5",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3"
   },
   "scripts": {
     "build": "ray build",

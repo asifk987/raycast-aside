@@ -1,7 +1,7 @@
 import { BrowserExtension, environment } from "@raycast/api";
 import { closeAsideTabsById, getAsideTabSnapshot } from "./applescript";
 import { filterSearchable } from "./search";
-import { getPinnedTabIds } from "./session";
+import { getSessionTabState } from "./session";
 import type { LiveTab, Tab } from "./types";
 
 const FAVICON_TIMEOUT_MS = 250;
@@ -24,7 +24,7 @@ async function getBrowserExtensionTabs() {
  * state key, and the handle passed back into AS for switch/close.
  */
 export async function getTabs(): Promise<Tab[]> {
-  const [{ tabs }, beTabs] = await Promise.all([getLiveTabSnapshot(), getBrowserExtensionTabs()]);
+  const [{ tabs, profileByWindowId }, beTabs] = await Promise.all([getLiveTabSnapshot(), getBrowserExtensionTabs()]);
 
   const faviconByUrl = new Map<string, string>();
   for (const t of beTabs) {
@@ -37,23 +37,30 @@ export async function getTabs(): Promise<Tab[]> {
     title: t.title || "",
     favicon: faviconByUrl.get(t.url),
     isPinned: t.isPinned,
+    profile: profileByWindowId.get(t.windowId),
   }));
 }
 
 export interface LiveTabSnapshot {
   browserStatus: "running" | "not_running";
   tabs: LiveTab[];
+  /** Owning profile directory by window id, for windows a profile's session file records. */
+  profileByWindowId: Map<string, string>;
 }
 
 /** Read Aside's current tab metadata without focusing the browser. */
 export async function getLiveTabSnapshot(): Promise<LiveTabSnapshot> {
-  const [snapshot, pinnedTabIds] = await Promise.all([getAsideTabSnapshot(), getPinnedTabIds()]);
+  const [snapshot, { pinnedTabIds, profileByWindowId }] = await Promise.all([
+    getAsideTabSnapshot(),
+    getSessionTabState(),
+  ]);
   return {
     browserStatus: snapshot.browserStatus,
     tabs: snapshot.tabs.map((tab) => ({
       ...tab,
       isPinned: pinnedTabIds.has(tab.id),
     })),
+    profileByWindowId,
   };
 }
 

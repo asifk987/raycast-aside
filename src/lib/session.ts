@@ -5,7 +5,22 @@ import { ASIDE_USER_DATA_DIR } from "./constants";
 import { getAsideProfiles } from "./profiles";
 
 const HEADER_SIZE = 8;
+const SET_TAB_WINDOW_COMMAND = 0;
 const SET_PINNED_STATE_COMMAND = 12;
+
+interface ProfileSessionState {
+  pinnedTabIds: Set<string>;
+  windowIds: Set<string>;
+}
+
+interface SessionTabState {
+  pinnedTabIds: Set<string>;
+  /**
+   * Owning profile directory by window id. Incognito windows are never recorded, and Aside
+   * writes a new window a few seconds after it opens, so some live windows have no entry.
+   */
+  profileByWindowId: Map<string, string>;
+}
 
 /** Chromium names each session file Session_<start timestamp> and keeps finished sessions for restore. */
 async function newestSessionFile(profileDirectory: string): Promise<string | undefined> {
@@ -21,10 +36,12 @@ async function newestSessionFile(profileDirectory: string): Promise<string | und
   return newest ? join(sessionsDir, newest) : undefined;
 }
 
-/** Replay SetPinnedState commands from one SNSS session file. */
-function parsePinnedTabIds(sessionData: Buffer): Set<string> {
+/** Replay SetTabWindow and SetPinnedState commands from one SNSS session file. */
+function parseSessionState(sessionData: Buffer): ProfileSessionState | undefined {
+  if (sessionData.length < HEADER_SIZE || sessionData.toString("ascii", 0, 4) !== "SNSS") return undefined;
+
   const pinnedTabIds = new Set<string>();
-  if (sessionData.length < HEADER_SIZE || sessionData.toString("ascii", 0, 4) !== "SNSS") return pinnedTabIds;
+  const windowIds = new Set<string>();
 
   let offset = HEADER_SIZE;
   while (offset + 2 <= sessionData.length) {
@@ -32,7 +49,10 @@ function parsePinnedTabIds(sessionData: Buffer): Set<string> {
     offset += 2;
     if (commandSize < 1 || offset + commandSize > sessionData.length) break;
 
-    if (sessionData[offset] === SET_PINNED_STATE_COMMAND && commandSize >= 6) {
+    const command = sessionData[offset];
+    if (command === SET_TAB_WINDOW_COMMAND && commandSize >= 9) {
+      windowIds.add(sessionData.readInt32LE(offset + 1).toString());
+    } else if (command === SET_PINNED_STATE_COMMAND && commandSize >= 6) {
       const tabId = sessionData.readInt32LE(offset + 1).toString();
       if (sessionData[offset + 5] !== 0) {
         pinnedTabIds.add(tabId);
@@ -42,26 +62,30 @@ function parsePinnedTabIds(sessionData: Buffer): Set<string> {
     }
     offset += commandSize;
   }
-  return pinnedTabIds;
+  return { pinnedTabIds, windowIds };
 }
 
-async function getProfilePinnedTabIds(profileDirectory: string): Promise<Set<string>> {
-  const path = await newestSessionFile(profileDirectory);
-  if (!path) return new Set();
-  try {
-    return parsePinnedTabIds(await fs.readFile(path));
-  } catch {
-    return new Set();
-  }
-}
-
-/** Pinned tab ids across every profile, because the live tab snapshot spans all profiles' windows. */
-export async function getPinnedTabIds(): Promise<Set<string>> {
+/**
+ * Pinned tabs and window owners across every profile, because the live tab snapshot spans all
+ * profiles' windows. Chromium never reuses a session id, so an old session file cannot claim a live window.
+ */
+export async function getSessionTabState(): Promise<SessionTabState> {
   const { profile } = getPreferenceValues<Preferences>();
   const profiles = await getAsideProfiles(profile);
+  const states = await Promise.all(
+    profiles.map(async ({ directory }) => {
+      const path = await newestSessionFile(directory);
+      const data = path ? await fs.readFile(path).catch(() => undefined) : undefined;
+      return { directory, state: data && parseSessionState(data) };
+    }),
+  );
+
   const pinnedTabIds = new Set<string>();
-  for (const ids of await Promise.all(profiles.map((candidate) => getProfilePinnedTabIds(candidate.directory)))) {
-    for (const id of ids) pinnedTabIds.add(id);
+  const profileByWindowId = new Map<string, string>();
+  for (const { directory, state } of states) {
+    if (!state) continue;
+    for (const id of state.pinnedTabIds) pinnedTabIds.add(id);
+    for (const id of state.windowIds) profileByWindowId.set(id, directory);
   }
-  return pinnedTabIds;
+  return { pinnedTabIds, profileByWindowId };
 }

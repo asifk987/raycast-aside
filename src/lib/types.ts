@@ -8,6 +8,8 @@ export interface Tab {
   title: string;
   favicon?: string;
   isPinned: boolean;
+  // Owning profile directory, when a profile's session file records the tab's window.
+  profile?: string;
 }
 
 export interface AsideTabSnapshot {

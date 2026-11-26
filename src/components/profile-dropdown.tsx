@@ -1,4 +1,5 @@
-import { List } from "@raycast/api";
+import { Icon, List } from "@raycast/api";
+import { useState } from "react";
 import type { AsideProfile } from "../lib/profiles";
 
 const PROFILE_AVATARS = [
@@ -10,7 +11,10 @@ const PROFILE_AVATARS = [
   "profile-avatar-yellow.svg",
 ];
 
-function getProfileAvatar(directory: string): string {
+/** Dropdown value for every profile. A slash can never be a profile directory name. */
+const ALL_PROFILES = "/";
+
+export function getProfileAvatar(directory: string): string {
   if (directory === "Default") return PROFILE_AVATARS[0];
 
   const profileNumber = /^Profile (\d+)$/.exec(directory)?.[1];
@@ -27,20 +31,52 @@ interface ProfileDropdownProps {
   profiles: AsideProfile[];
   value: string;
   onChange: (profile: string) => void;
+  /** Offer an All Profiles item whose value is `ALL_PROFILES`. */
+  includeAll?: boolean;
 }
 
-export function ProfileDropdown({ profiles, value, onChange }: ProfileDropdownProps) {
+export function ProfileDropdown({ profiles, value, onChange, includeAll }: ProfileDropdownProps) {
+  const items = profiles.map((profile) => (
+    <List.Dropdown.Item
+      key={profile.directory}
+      value={profile.directory}
+      title={profile.name}
+      icon={getProfileAvatar(profile.directory)}
+      keywords={[profile.directory]}
+    />
+  ));
+
   return (
     <List.Dropdown tooltip="Aside Profile" value={value} onChange={onChange}>
-      {profiles.map((profile) => (
-        <List.Dropdown.Item
-          key={profile.directory}
-          value={profile.directory}
-          title={profile.name}
-          icon={getProfileAvatar(profile.directory)}
-          keywords={[profile.directory]}
-        />
-      ))}
+      {includeAll ? (
+        <>
+          <List.Dropdown.Section>
+            <List.Dropdown.Item value={ALL_PROFILES} title="All Profiles" icon={Icon.AppWindowGrid2x2} />
+          </List.Dropdown.Section>
+          <List.Dropdown.Section>{items}</List.Dropdown.Section>
+        </>
+      ) : (
+        items
+      )}
     </List.Dropdown>
   );
+}
+
+export function useAllProfilesFilter(profiles: AsideProfile[]) {
+  const [selectedDirectory, setSelectedDirectory] = useState(ALL_PROFILES);
+  const canFilter = profiles.length > 1;
+  const profileFilter = canFilter ? profiles.find((profile) => profile.directory === selectedDirectory) : undefined;
+
+  return {
+    profileFilter,
+    showProfileNames: canFilter && !profileFilter,
+    accessory: canFilter ? (
+      <ProfileDropdown
+        includeAll
+        profiles={profiles}
+        value={profileFilter?.directory ?? ALL_PROFILES}
+        onChange={setSelectedDirectory}
+      />
+    ) : undefined,
+  };
 }
