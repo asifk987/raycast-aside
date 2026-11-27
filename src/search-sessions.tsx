@@ -1,16 +1,16 @@
 import { Action, ActionPanel, Color, getPreferenceValues, Icon, List } from "@raycast/api";
 import { showFailureToast, useCachedPromise, useCachedState, usePromise } from "@raycast/utils";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 import { RefreshAction } from "./components/actions";
 import {
-  AgentSessionDetail,
   createSessionMutations,
   FollowUpAction,
-  type SessionMutations,
   SessionActionsSection,
+  SessionDetailPane,
   sessionStatus,
   sourceLabel,
   useRevalidateWhile,
+  useSessionInspection,
 } from "./components/agent-session";
 import { getProfileAvatar, useAllProfilesFilter } from "./components/profile-dropdown";
 import {
@@ -26,6 +26,10 @@ import { type AsideProfile, getAsideProfiles } from "./lib/profiles";
 
 const DAY_MS = 86_400_000;
 const EMPTY_LIST: AgentSessionList = { sessions: [], profiles: [], failures: [] };
+
+function sessionItemId({ account, id }: AgentSession): string {
+  return `${account}:${id}`;
+}
 
 function dateSection(updatedAt: string, startOfToday: number): string {
   const time = Date.parse(updatedAt);
@@ -54,6 +58,8 @@ function groupSessions(sessions: AgentSession[]): [string, AgentSession[]][] {
 
 export default function SearchAgentSessions() {
   const [searchText, setSearchText] = useState("");
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [isShowingDetail, setIsShowingDetail] = useCachedState("agent-sessions-show-detail", false);
   const { profile: configuredProfile } = getPreferenceValues<Preferences.SearchSessions>();
   const { data: allProfiles, isLoading: isLoadingProfiles } = useCachedPromise(getAsideProfiles, [configuredProfile], {
     initialData: [] as AsideProfile[],
@@ -75,14 +81,10 @@ export default function SearchAgentSessions() {
     },
   });
   const data = liveList ?? cachedList;
-  const mutations = createSessionMutations(mutate, revalidate, data);
+  const mutations = createSessionMutations(mutate, data);
 
   // A failed refresh hides cached sessions so the error view shows instead of a stale list.
   const sessions = error ? [] : data.sessions;
-  useRevalidateWhile(
-    sessions.some((session) => isRunning(session.status)),
-    revalidate,
-  );
 
   const profiles = allProfiles.filter((profile) => data.profiles.includes(profile.directory));
   const profileByDirectory = new Map(profiles.map((profile) => [profile.directory, profile]));
@@ -91,10 +93,77 @@ export default function SearchAgentSessions() {
     ? sessions.filter((session) => session.profile === profileFilter.directory)
     : sessions;
   const failures = error ? [] : data.failures;
+  const selectedSession = isShowingDetail
+    ? visibleSessions.find((session) => sessionItemId(session) === selectedItemId)
+    : undefined;
+  const { inspection, revalidate: revalidateInspection } = useSessionInspection(selectedSession);
+  const selectedDetail = inspection instanceof Error ? undefined : inspection;
+  useRevalidateWhile(
+    sessions.some((session) => isRunning(session.status)) || isRunning(selectedDetail?.status ?? ""),
+    revalidate,
+  );
+
+  const refreshAll = () => Promise.all([revalidate(), selectedSession ? revalidateInspection() : undefined]);
+  const onFollowUpSent = () => void refreshAll();
+  const refresh = async () => {
+    const [list, detail] = await refreshAll();
+    if (list instanceof Error) throw list;
+    if (detail?.result instanceof Error) throw detail.result;
+  };
+  const toggleDetailAction = (
+    <Action
+      title={isShowingDetail ? "Hide Details" : "Show Details"}
+      icon={isShowingDetail ? Icon.AppWindowList : Icon.AppWindowSidebarRight}
+      shortcut={{ modifiers: ["cmd", "shift"], key: "d" }}
+      onAction={() => setIsShowingDetail((showing) => !showing)}
+    />
+  );
+
+  function renderSession(session: AgentSession) {
+    const id = sessionItemId(session);
+    const profile = session.profile ? profileByDirectory.get(session.profile) : undefined;
+    const status = sessionStatus(session.status);
+    const selected = session === selectedSession;
+    const detail = selected ? selectedDetail : undefined;
+    const current = detail ? { ...session, status: detail.status } : session;
+
+    return (
+      <List.Item
+        key={id}
+        id={id}
+        icon={{ value: status.icon, tooltip: status.label }}
+        title={session.title}
+        keywords={[status.label, profile?.name, sourceLabel(session.source)].filter(
+          (value): value is string => !!value,
+        )}
+        accessories={
+          isShowingDetail ? undefined : getSessionAccessories(session, status, showProfileNames ? profile : undefined)
+        }
+        detail={selected && <SessionDetailPane session={current} profile={profile} inspection={inspection} />}
+        actions={
+          <ActionPanel>
+            <ActionPanel.Section>
+              {toggleDetailAction}
+              <FollowUpAction session={current} onSent={onFollowUpSent} />
+              {detail?.answer && (
+                <Action.CopyToClipboard title="Copy Answer" content={detail.answer} icon={Icon.Clipboard} />
+              )}
+            </ActionPanel.Section>
+            <SessionActionsSection session={current} mutations={mutations} />
+            <ActionPanel.Section>
+              <RefreshAction subject={selected ? "Session" : "Sessions"} revalidate={refresh} />
+            </ActionPanel.Section>
+          </ActionPanel>
+        }
+      />
+    );
+  }
 
   return (
     <List
       isLoading={isLoading || isLoadingProfiles}
+      isShowingDetail={isShowingDetail}
+      onSelectionChange={setSelectedItemId}
       searchText={searchText}
       onSearchTextChange={setSearchText}
       filtering={{ keepSectionOrder: true }}
@@ -102,7 +171,13 @@ export default function SearchAgentSessions() {
       searchBarAccessory={accessory}
     >
       {!isLoading && (
-        <SessionsEmptyView error={error} searchText={searchText} profile={profileFilter} revalidate={revalidate} />
+        <SessionsEmptyView
+          error={error}
+          searchText={searchText}
+          profile={profileFilter}
+          revalidate={refresh}
+          hideDetailAction={isShowingDetail ? toggleDetailAction : undefined}
+        />
       )}
 
       {failures.length > 0 && (
@@ -112,12 +187,15 @@ export default function SearchAgentSessions() {
             return (
               <List.Item
                 key={failure.account}
+                id={`unavailable:${failure.account}`}
                 icon={{ source: Icon.Warning, tintColor: Color.Orange }}
                 title={`${name} Sessions Unavailable`}
-                subtitle={failure.message}
+                subtitle={isShowingDetail ? undefined : failure.message}
+                detail={isShowingDetail && <List.Item.Detail markdown={failure.message} />}
                 actions={
                   <ActionPanel>
-                    <RefreshAction subject="Sessions" revalidate={revalidate} />
+                    <RefreshAction subject="Sessions" revalidate={refresh} />
+                    {isShowingDetail && toggleDetailAction}
                   </ActionPanel>
                 }
               />
@@ -128,30 +206,18 @@ export default function SearchAgentSessions() {
 
       {groupSessions(visibleSessions).map(([title, group]) => (
         <List.Section key={title} title={title} subtitle={`${group.length}`}>
-          {group.map((session) => (
-            <SessionListItem
-              key={`${session.account}:${session.id}`}
-              session={session}
-              profile={session.profile ? profileByDirectory.get(session.profile) : undefined}
-              showProfile={showProfileNames}
-              mutations={mutations}
-            />
-          ))}
+          {group.map(renderSession)}
         </List.Section>
       ))}
     </List>
   );
 }
 
-interface SessionListItemProps {
-  session: AgentSession;
-  profile?: AsideProfile;
-  showProfile: boolean;
-  mutations: SessionMutations;
-}
-
-function SessionListItem({ session, profile, showProfile, mutations }: SessionListItemProps) {
-  const status = sessionStatus(session.status);
+function getSessionAccessories(
+  session: AgentSession,
+  status: ReturnType<typeof sessionStatus>,
+  profile?: AsideProfile,
+): List.Item.Accessory[] {
   const updatedAt = new Date(session.updatedAt);
   const accessories: List.Item.Accessory[] = [];
   if (isUnread(session)) {
@@ -161,7 +227,7 @@ function SessionListItem({ session, profile, showProfile, mutations }: SessionLi
     });
   }
   if (status.showTag) accessories.push({ tag: { value: status.label, color: status.color } });
-  if (showProfile && profile) {
+  if (profile) {
     accessories.push({
       icon: getProfileAvatar(profile.directory),
       text: profile.name,
@@ -170,31 +236,7 @@ function SessionListItem({ session, profile, showProfile, mutations }: SessionLi
   }
   accessories.push({ date: updatedAt, tooltip: `Updated ${updatedAt.toLocaleString()}` });
 
-  return (
-    <List.Item
-      id={`${session.account}:${session.id}`}
-      icon={{ value: status.icon, tooltip: status.label }}
-      title={session.title}
-      keywords={[status.label, profile?.name, sourceLabel(session.source)].filter((value): value is string => !!value)}
-      accessories={accessories}
-      actions={
-        <ActionPanel>
-          <ActionPanel.Section>
-            <Action.Push
-              title="Show Session"
-              icon={Icon.Sidebar}
-              target={<AgentSessionDetail session={session} profile={profile} mutations={mutations} />}
-            />
-            <FollowUpAction session={session} onSent={() => void mutations.refresh()} />
-          </ActionPanel.Section>
-          <SessionActionsSection session={session} mutations={mutations} />
-          <ActionPanel.Section>
-            <RefreshAction subject="Sessions" revalidate={mutations.refresh} />
-          </ActionPanel.Section>
-        </ActionPanel>
-      }
-    />
-  );
+  return accessories;
 }
 
 interface SessionsEmptyViewProps {
@@ -202,44 +244,38 @@ interface SessionsEmptyViewProps {
   searchText: string;
   profile?: AsideProfile;
   revalidate: () => Promise<unknown>;
+  hideDetailAction?: ReactElement;
 }
 
-function SessionsEmptyView({ error, searchText, profile, revalidate }: SessionsEmptyViewProps) {
-  const refresh = <RefreshAction subject="Sessions" revalidate={revalidate} />;
-
-  if (error instanceof AsideCliMissingError) {
-    return (
-      <List.EmptyView
-        icon={Icon.Terminal}
-        title="Aside CLI Required"
-        description="Agent sessions are read through the Aside CLI. Install it and sign in with `aside login`, then refresh."
-        actions={
-          <ActionPanel>
-            <Action.CopyToClipboard title="Copy Install Command" content={ASIDE_CLI_INSTALL_COMMAND} />
-            {refresh}
-          </ActionPanel>
-        }
-      />
-    );
-  }
-  if (error) {
-    return (
-      <List.EmptyView
-        icon={Icon.Warning}
-        title="Agent Sessions Unavailable"
-        description={error.message}
-        actions={<ActionPanel>{refresh}</ActionPanel>}
-      />
-    );
-  }
-
+function SessionsEmptyView({ error, searchText, profile, revalidate, hideDetailAction }: SessionsEmptyViewProps) {
+  const missingCli = error instanceof AsideCliMissingError;
   const scope = profile ? ` in ${profile.name}` : "";
+  const searching = Boolean(searchText.trim());
+  const message = missingCli
+    ? {
+        icon: Icon.Terminal,
+        title: "Aside CLI Required",
+        description:
+          "Agent sessions are read through the Aside CLI. Install it and sign in with `aside login`, then refresh.",
+      }
+    : error
+      ? { icon: Icon.Warning, title: "Agent Sessions Unavailable", description: error.message }
+      : {
+          icon: Icon.Bubble,
+          title: searching ? `No Matching Sessions${scope}` : `No Agent Sessions${scope}`,
+          description: searching ? undefined : "Tasks you give Aside's agent appear here.",
+        };
+
   return (
     <List.EmptyView
-      icon={Icon.Bubble}
-      title={searchText.trim() ? `No Matching Sessions${scope}` : `No Agent Sessions${scope}`}
-      description={searchText.trim() ? undefined : "Tasks you give Aside's agent appear here."}
-      actions={<ActionPanel>{refresh}</ActionPanel>}
+      {...message}
+      actions={
+        <ActionPanel>
+          {missingCli && <Action.CopyToClipboard title="Copy Install Command" content={ASIDE_CLI_INSTALL_COMMAND} />}
+          <RefreshAction subject="Sessions" revalidate={revalidate} />
+          {hideDetailAction}
+        </ActionPanel>
+      }
     />
   );
 }

@@ -41,7 +41,7 @@ Open tabs are read through Aside's AppleScript dictionary using stable per-sessi
 
 Bookmarks are read from Aside's Chromium-format `Bookmarks` file. History is queried read-only from Aside's Chromium `History` database. Google suggestions are requested only while using the Search Aside command.
 
-Search Agent Sessions reads your Aside agent sessions through the Aside CLI (`aside`) for every signed-in CLI account. It shows each session's latest answer, and follow-ups keep running inside Aside after Raycast closes. Opening a session in Raycast does not mark it read in Aside.
+Search Agent Sessions reads your Aside agent sessions through the Aside CLI (`aside`) for every signed-in CLI account. Press Return or ⌘⇧D to show or hide the selected session's latest answer and metadata alongside the list. Follow-ups keep running inside Aside after Raycast closes. Opening session details in Raycast does not mark the session read in Aside.
 
 ## Requirements
 

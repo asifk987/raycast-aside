@@ -4,31 +4,32 @@ import {
   Alert,
   Color,
   confirmAlert,
-  Detail,
   Form,
   Icon,
   type Image,
   Keyboard,
+  List,
   showToast,
   Toast,
   useNavigation,
 } from "@raycast/api";
 import { type MutatePromise, useForm, usePromise } from "@raycast/utils";
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   type AgentSession,
+  type AgentSessionDetail,
   type AgentSessionList,
   archiveAgentSession,
   deleteAgentSession,
   errorMessage,
   getAgentSessionDetail,
   isRunning,
+  isUnread,
   sameSession,
   sendAgentSessionFollowUp,
   stopAgentSession,
 } from "../lib/agent-sessions";
 import type { AsideProfile } from "../lib/profiles";
-import { RefreshAction } from "./actions";
 import { getProfileAvatar } from "./profile-dropdown";
 
 const POLL_INTERVAL_MS = 4000;
@@ -112,20 +113,18 @@ export function useRevalidateWhile(active: boolean, revalidate: () => Promise<un
   }, [active, revalidate]);
 }
 
-export interface SessionMutations {
-  refresh: () => Promise<unknown>;
-  stop: (session: AgentSession) => Promise<boolean>;
-  archive: (session: AgentSession) => Promise<boolean>;
-  remove: (session: AgentSession) => Promise<boolean>;
+interface SessionMutations {
+  stop: (session: AgentSession) => Promise<void>;
+  archive: (session: AgentSession) => Promise<void>;
+  remove: (session: AgentSession) => Promise<void>;
 }
 
 /**
- * Session changes with optimistic list updates. Each resolves to whether the change succeeded.
+ * Session changes with optimistic list updates.
  * `shown` is the list on screen, which may still be the cached copy while the live list loads.
  */
 export function createSessionMutations(
   mutate: MutatePromise<AgentSessionList, undefined>,
-  refresh: () => Promise<unknown>,
   shown: AgentSessionList,
 ): SessionMutations {
   const update =
@@ -139,18 +138,16 @@ export function createSessionMutations(
     labels: { progress: string; success: string; failure: string },
     work: () => Promise<void>,
     optimisticUpdate: (data: AgentSessionList | undefined) => AgentSessionList,
-  ): Promise<boolean> {
+  ): Promise<void> {
     const toast = await showToast({ style: Toast.Style.Animated, title: labels.progress });
     try {
       await mutate(work(), { optimisticUpdate, rollbackOnError: true });
       toast.style = Toast.Style.Success;
       toast.title = labels.success;
-      return true;
     } catch (error) {
       toast.style = Toast.Style.Failure;
       toast.title = labels.failure;
       toast.message = errorMessage(error);
-      return false;
     }
   }
 
@@ -158,7 +155,6 @@ export function createSessionMutations(
     update((sessions) => sessions.filter((candidate) => !sameSession(candidate, session)));
 
   return {
-    refresh,
     stop: (session) =>
       run(
         { progress: "Stopping session…", success: "Session stopped", failure: "Couldn't stop session" },
@@ -182,7 +178,7 @@ export function createSessionMutations(
         icon: { source: Icon.Trash, tintColor: Color.Red },
         primaryAction: { title: "Delete", style: Alert.ActionStyle.Destructive },
       });
-      if (!confirmed) return false;
+      if (!confirmed) return;
       return run(
         { progress: "Deleting session…", success: "Session deleted", failure: "Couldn't delete session" },
         () => deleteAgentSession(session),
@@ -195,11 +191,9 @@ export function createSessionMutations(
 interface SessionActionsSectionProps {
   session: AgentSession;
   mutations: SessionMutations;
-  onStopped?: () => void;
-  onRemoved?: () => void;
 }
 
-export function SessionActionsSection({ session, mutations, onStopped, onRemoved }: SessionActionsSectionProps) {
+export function SessionActionsSection({ session, mutations }: SessionActionsSectionProps) {
   return (
     <ActionPanel.Section title="Session">
       {isRunning(session.status) && (
@@ -207,34 +201,28 @@ export function SessionActionsSection({ session, mutations, onStopped, onRemoved
           title="Stop Session"
           icon={Icon.Stop}
           shortcut={{ modifiers: ["cmd", "opt"], key: "." }}
-          onAction={async () => {
-            if (await mutations.stop(session)) onStopped?.();
-          }}
+          onAction={() => mutations.stop(session)}
         />
       )}
       <Action
         title="Archive Session"
         icon={Icon.Tray}
         shortcut={{ modifiers: ["cmd", "opt"], key: "a" }}
-        onAction={async () => {
-          if (await mutations.archive(session)) onRemoved?.();
-        }}
+        onAction={() => mutations.archive(session)}
       />
       <Action
         title="Delete Session"
         icon={Icon.Trash}
         style={Action.Style.Destructive}
         shortcut={Keyboard.Shortcut.Common.Remove}
-        onAction={async () => {
-          if (await mutations.remove(session)) onRemoved?.();
-        }}
+        onAction={() => mutations.remove(session)}
       />
       <Action.CopyToClipboard title="Copy Session ID" content={session.id} shortcut={Keyboard.Shortcut.Common.Copy} />
     </ActionPanel.Section>
   );
 }
 
-export function FollowUpForm({ session, onSent }: { session: AgentSession; onSent: () => void }) {
+function FollowUpForm({ session, onSent }: { session: AgentSession; onSent: () => void }) {
   const { pop } = useNavigation();
   const running = isRunning(session.status);
   const { handleSubmit, itemProps } = useForm<{ message: string }>({
@@ -288,72 +276,73 @@ export function FollowUpAction({ session, onSent }: { session: AgentSession; onS
   );
 }
 
-interface AgentSessionDetailProps {
-  session: AgentSession;
-  profile?: AsideProfile;
-  mutations: SessionMutations;
+export function useSessionInspection(session?: AgentSession) {
+  const { account, id, status, updatedAt } = session ?? {};
+  // A new selection or list revision gets a new request. usePromise retains the last result while loading.
+  const request = useMemo(
+    () => (account && id ? { account, id, status, updatedAt } : undefined),
+    [account, id, status, updatedAt],
+  );
+  const abortable = useRef<AbortController>(undefined);
+  const { data, isLoading, revalidate } = usePromise(
+    async (target: typeof request) => {
+      if (!target) return;
+      const signal = abortable.current?.signal;
+      try {
+        return { request: target, result: await getAgentSessionDetail(target.account, target.id, signal) };
+      } catch (error) {
+        if (!signal?.aborted)
+          return { request: target, result: error instanceof Error ? error : new Error(String(error)) };
+      }
+    },
+    [request],
+    { execute: Boolean(request), abortable },
+  );
+  const inspection = data?.request === request ? data?.result : undefined;
+  const detail = inspection instanceof Error ? undefined : inspection;
+  useRevalidateWhile(!isLoading && isRunning(detail?.status ?? status ?? ""), revalidate);
+  return { inspection, revalidate };
 }
 
-export function AgentSessionDetail({ session, profile, mutations }: AgentSessionDetailProps) {
-  const { pop } = useNavigation();
-  const {
-    data: detail,
-    isLoading,
-    error,
-    revalidate,
-  } = usePromise(getAgentSessionDetail, [session.account, session.id]);
-  const current = { ...session, status: detail?.status ?? session.status };
-  const status = sessionStatus(current.status);
+interface SessionDetailPaneProps {
+  session: AgentSession;
+  profile?: AsideProfile;
+  inspection?: AgentSessionDetail | Error;
+}
+
+export function SessionDetailPane({ session, profile, inspection }: SessionDetailPaneProps) {
+  const detail = inspection instanceof Error ? undefined : inspection;
+  const status = sessionStatus(session.status);
   const updatedAt = detail?.updatedAt ?? session.updatedAt;
   const source = sourceLabel(session.source);
-  useRevalidateWhile(isRunning(current.status), revalidate);
 
-  const markdown = error
-    ? `Couldn't load this session.\n\n${error.message}`
-    : !detail
-      ? ""
-      : [
-          detail.error && `> **Run failed:** ${detail.error}`,
-          detail.answer ??
-            (isRunning(current.status) ? "_Aside is working on this session…_" : "_This session has no answer yet._"),
-        ]
-          .filter(Boolean)
-          .join("\n\n");
+  let markdown = "";
+  if (inspection instanceof Error) {
+    markdown = `Couldn't load this session.\n\n${inspection.message}`;
+  } else if (detail) {
+    const answer =
+      detail.answer ??
+      (isRunning(session.status) ? "_Aside is working on this session…_" : "_This session has no answer yet._");
+    markdown = detail.error ? `> **Run failed:** ${detail.error}\n\n${answer}` : answer;
+  }
 
-  const refreshAll = () => Promise.all([revalidate(), mutations.refresh()]);
-
+  const Metadata = List.Item.Detail.Metadata;
   return (
-    <Detail
-      isLoading={isLoading}
-      navigationTitle={session.title}
+    <List.Item.Detail
+      isLoading={inspection === undefined}
       markdown={markdown}
       metadata={
-        <Detail.Metadata>
-          <Detail.Metadata.TagList title="Status">
-            <Detail.Metadata.TagList.Item text={status.label} color={status.color} />
-          </Detail.Metadata.TagList>
-          {profile && (
-            <Detail.Metadata.Label title="Profile" text={profile.name} icon={getProfileAvatar(profile.directory)} />
-          )}
-          <Detail.Metadata.Label title="Updated" text={formatDate(updatedAt)} />
-          <Detail.Metadata.Label title="Started" text={formatDate(session.createdAt)} />
-          {source && <Detail.Metadata.Label title="Started From" text={source} />}
-          {detail?.model && <Detail.Metadata.Label title="Model" text={detail.model} />}
-        </Detail.Metadata>
-      }
-      actions={
-        <ActionPanel>
-          <ActionPanel.Section>
-            <FollowUpAction session={current} onSent={() => void refreshAll()} />
-            {detail?.answer && (
-              <Action.CopyToClipboard title="Copy Answer" content={detail.answer} icon={Icon.Clipboard} />
-            )}
-          </ActionPanel.Section>
-          <SessionActionsSection session={current} mutations={mutations} onStopped={revalidate} onRemoved={pop} />
-          <ActionPanel.Section>
-            <RefreshAction subject="Session" revalidate={refreshAll} />
-          </ActionPanel.Section>
-        </ActionPanel>
+        <Metadata>
+          <Metadata.TagList title="Status">
+            <Metadata.TagList.Item text={status.label} color={status.color} />
+            {isUnread({ ...session, updatedAt }) && <Metadata.TagList.Item text="Unread in Aside" color={Color.Blue} />}
+          </Metadata.TagList>
+          {profile && <Metadata.Label title="Profile" text={profile.name} icon={getProfileAvatar(profile.directory)} />}
+          <Metadata.Label title="Updated" text={formatDate(updatedAt)} />
+          <Metadata.Label title="Started" text={formatDate(session.createdAt)} />
+          {source && <Metadata.Label title="Started From" text={source} />}
+          {detail?.model && <Metadata.Label title="Model" text={detail.model} />}
+        </Metadata>
       }
     />
   );

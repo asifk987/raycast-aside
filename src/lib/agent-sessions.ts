@@ -99,11 +99,16 @@ async function findCli(): Promise<string> {
  * Run a CLI command with `--json`. A run that stops waiting exits 1 but still prints JSON,
  * so printed output wins over the exit code. A prompt goes after `--` so it can start with a dash.
  */
-async function runJson(args: string[], prompt?: string): Promise<unknown> {
+async function runJson(
+  args: string[],
+  { prompt, signal }: { prompt?: string; signal?: AbortSignal } = {},
+): Promise<unknown> {
   const cli = await findCli();
+  signal?.throwIfAborted();
   const argv = [...args, "--json", ...(prompt === undefined ? [] : ["--", prompt])];
   const stdout = await new Promise<string>((resolve, reject) => {
-    execFile(cli, argv, { timeout: CLI_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 }, (error, out, err) => {
+    execFile(cli, argv, { signal, timeout: CLI_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024 }, (error, out, err) => {
+      if (signal?.aborted) return reject(signal.reason);
       if (out.trim()) return resolve(out);
       const firstLine = err
         .split("\n")
@@ -182,8 +187,12 @@ export async function getAgentSessions(): Promise<AgentSessionList> {
 }
 
 /** A session's status and latest answer. The CLI exposes no full transcript. */
-export async function getAgentSessionDetail(account: string, id: string): Promise<AgentSessionDetail> {
-  const json = await runJson(["session", "inspect", id, "--account", account]);
+export async function getAgentSessionDetail(
+  account: string,
+  id: string,
+  signal?: AbortSignal,
+): Promise<AgentSessionDetail> {
+  const json = await runJson(["session", "inspect", id, "--account", account], { signal });
   if (!isRecord(json) || !isRecord(json.session)) throw new Error("The Aside CLI returned an unreadable session.");
   return {
     status: text(json.session.status) ?? "unknown",
@@ -197,7 +206,7 @@ export async function getAgentSessionDetail(account: string, id: string): Promis
 /** A running session queues the message after its current step. Any other session resumes with it. */
 export async function sendAgentSessionFollowUp(session: AgentSession, prompt: string): Promise<void> {
   const target = ["session", isRunning(session.status) ? "queue" : "resume", session.id, "--account", session.account];
-  const json = await runJson(isRunning(session.status) ? target : [...target, "--timeout", FOLLOW_UP_WAIT], prompt);
+  const json = await runJson(isRunning(session.status) ? target : [...target, "--timeout", FOLLOW_UP_WAIT], { prompt });
   if (isRecord(json) && json.outcome === "failed")
     throw new Error(text(json.error) ?? "Aside couldn't run the follow-up.");
 }
