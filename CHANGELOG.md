@@ -1,20 +1,20 @@
 # Aside Changelog
 
-## [Tab Reliability] - {PR_MERGE_DATE}
+## [Search Tabs and Agent Sessions] - {PR_MERGE_DATE}
 
 - Added a Search Tabs command for finding and acting on open tabs, with a profile filter that starts on All Profiles.
-- Added a Search Agent Sessions command for reading, following up on, stopping, archiving, and deleting Aside agent sessions through the Aside CLI.
+- Added Search Agent Sessions with a toggleable side pane that shows the selected session's latest answer and details. Send follow-ups, stop, archive, or delete sessions through the Aside CLI.
 - Fixed tab commands reaching a different Chromium browser instead of Aside on some Macs.
-- Upgraded to the Raycast API 2.x line for the Raycast v2 app.
+- Upgraded to Raycast API 2.15.1 for Raycast v2.
 - Fixed Search Aside crashing when the search text looks like a host followed by a colon and a path.
 - Kept redirect hops hidden in history after their destination is visited again, and filter history before collapsing redirects.
-- Deduplicate Tabs now keeps pinned tabs, skips blank tabs, checks normal and incognito windows separately, and always asks before closing.
+- Deduplicate Tabs checks all profiles, keeps pinned tabs, skips blank tabs, and handles normal and incognito windows separately.
 - Tab actions now report a real failure instead of "not found", and find the tab with one read per window.
 - Pinned state is read from the newest session file of every profile.
 - History errors now include the underlying cause.
 - Hardened the live tab snapshot against separator characters in page titles.
 - Raycast AI now retries a cut-off tab search at the maximum limit before asking you to narrow it.
-- Closing a single tab with Raycast AI no longer asks for confirmation. Deduplicate Tabs still does.
+- Raycast AI can close a single, explicitly requested tab without another prompt. Deduplicating tabs through Raycast AI still requires confirmation.
 
 ## [Search Improvements] - 2026-08-30
 
