@@ -21,15 +21,12 @@ import {
   getAgentSessions,
   isRunning,
   isUnread,
+  sessionKey,
 } from "./lib/agent-sessions";
 import { type AsideProfile, getAsideProfiles } from "./lib/profiles";
 
 const DAY_MS = 86_400_000;
 const EMPTY_LIST: AgentSessionList = { sessions: [], profiles: [], failures: [] };
-
-function sessionItemId({ account, id }: AgentSession): string {
-  return `${account}:${id}`;
-}
 
 function dateSection(updatedAt: string, startOfToday: number): string {
   const time = Date.parse(updatedAt);
@@ -94,7 +91,7 @@ export default function SearchAgentSessions() {
     : sessions;
   const failures = error ? [] : data.failures;
   const selectedSession = isShowingDetail
-    ? visibleSessions.find((session) => sessionItemId(session) === selectedItemId)
+    ? visibleSessions.find((session) => sessionKey(session) === selectedItemId)
     : undefined;
   const { inspection, revalidate: revalidateInspection } = useSessionInspection(selectedSession);
   const selectedDetail = inspection instanceof Error ? undefined : inspection;
@@ -120,7 +117,7 @@ export default function SearchAgentSessions() {
   );
 
   function renderSession(session: AgentSession) {
-    const id = sessionItemId(session);
+    const id = sessionKey(session);
     const profile = session.profile ? profileByDirectory.get(session.profile) : undefined;
     const status = sessionStatus(session.status);
     const selected = session === selectedSession;

@@ -25,8 +25,8 @@ import {
   getAgentSessionDetail,
   isRunning,
   isUnread,
-  sameSession,
   sendAgentSessionFollowUp,
+  sessionKey,
   stopAgentSession,
 } from "../lib/agent-sessions";
 import type { AsideProfile } from "../lib/profiles";
@@ -151,25 +151,26 @@ export function createSessionMutations(
     }
   }
 
-  const without = (session: AgentSession) =>
-    update((sessions) => sessions.filter((candidate) => !sameSession(candidate, session)));
+  const without = (key: string) => update((sessions) => sessions.filter((candidate) => sessionKey(candidate) !== key));
 
   return {
-    stop: (session) =>
-      run(
+    stop: (session) => {
+      const key = sessionKey(session);
+      return run(
         { progress: "Stopping session…", success: "Session stopped", failure: "Couldn't stop session" },
         () => stopAgentSession(session),
         update((sessions) =>
           sessions.map((candidate) =>
-            sameSession(candidate, session) ? { ...candidate, status: "interrupted" } : candidate,
+            sessionKey(candidate) === key ? { ...candidate, status: "interrupted" } : candidate,
           ),
         ),
-      ),
+      );
+    },
     archive: (session) =>
       run(
         { progress: "Archiving session…", success: "Session archived", failure: "Couldn't archive session" },
         () => archiveAgentSession(session),
-        without(session),
+        without(sessionKey(session)),
       ),
     remove: async (session) => {
       const confirmed = await confirmAlert({
@@ -182,7 +183,7 @@ export function createSessionMutations(
       return run(
         { progress: "Deleting session…", success: "Session deleted", failure: "Couldn't delete session" },
         () => deleteAgentSession(session),
-        without(session),
+        without(sessionKey(session)),
       );
     },
   };

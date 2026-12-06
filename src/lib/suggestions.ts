@@ -1,7 +1,7 @@
 import { usePromise } from "@raycast/utils";
 import { useRef } from "react";
 import { SEARCH, parseSuggestions } from "./constants";
-import { isURL, normalizeURL } from "./url";
+import { getDirectWebURL } from "./url";
 import type { Suggestion } from "./types";
 
 const UA =
@@ -24,12 +24,9 @@ interface SuggestionResult {
 function buildSeedSuggestions(searchText: string): Suggestion[] {
   if (!searchText.trim()) return [];
   const out: Suggestion[] = [];
-  if (isURL(searchText)) {
-    try {
-      out.push({ id: "url-direct", query: searchText, url: normalizeURL(searchText), type: "url" });
-    } catch {
-      // Not openable as a URL; the "Search Google" row below still commits the text.
-    }
+  const directUrl = getDirectWebURL(searchText);
+  if (directUrl) {
+    out.push({ id: "url-direct", query: searchText, url: directUrl, type: "url" });
   }
   out.push({
     id: "search-default",

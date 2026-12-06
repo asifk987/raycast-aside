@@ -5,13 +5,14 @@ const EXPLICIT_SCHEME_PATTERN = /^([a-z][\w+.-]*):/i;
 const LOCALHOST_PATTERN = /^localhost(?::\d+)?(?:[/?#]|$)/i;
 const BARE_HOST_PATTERN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]|$)/i;
 
-// Heuristic URL detection (domain.tld or localhost), tolerant of missing protocol.
-const URL_PATTERN =
-  /^(?:(?:https?|ftp):\/\/\S+|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?|localhost(?::\d+)?(?:[/?#]\S*)?)$/i;
+const EXPLICIT_WEB_URL_PATTERN = /^(?:https?|ftp):\/\/\S+$/i;
 
-export function isURL(value: string): boolean {
-  if (!value) return false;
-  return URL_PATTERN.test(value.trim());
+export function getDirectWebURL(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (/\s/.test(trimmed)) return undefined;
+  if (LOCALHOST_PATTERN.test(trimmed) || BARE_HOST_PATTERN.test(trimmed) || EXPLICIT_WEB_URL_PATTERN.test(trimmed)) {
+    return normalizeURL(trimmed);
+  }
 }
 
 export function normalizeURL(url: string): string {

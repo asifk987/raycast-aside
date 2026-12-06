@@ -77,8 +77,8 @@ export function isUnread(session: AgentSession): boolean {
   return !session.readAt || Date.parse(session.readAt) < Date.parse(session.updatedAt);
 }
 
-export function sameSession(left: AgentSession, right: AgentSession): boolean {
-  return left.id === right.id && left.account === right.account;
+export function sessionKey({ account, id }: AgentSession): string {
+  return `${account}:${id}`;
 }
 
 async function findCli(): Promise<string> {
