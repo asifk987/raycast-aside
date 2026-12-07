@@ -95,14 +95,16 @@ async function findCli(): Promise<string> {
   return CLI_CANDIDATES[index];
 }
 
+interface RunJsonOptions {
+  prompt?: string;
+  signal?: AbortSignal;
+}
+
 /**
  * Run a CLI command with `--json`. A run that stops waiting exits 1 but still prints JSON,
  * so printed output wins over the exit code. A prompt goes after `--` so it can start with a dash.
  */
-async function runJson(
-  args: string[],
-  { prompt, signal }: { prompt?: string; signal?: AbortSignal } = {},
-): Promise<unknown> {
+async function runJson(args: string[], { prompt, signal }: RunJsonOptions = {}): Promise<unknown> {
   const cli = await findCli();
   signal?.throwIfAborted();
   const argv = [...args, "--json", ...(prompt === undefined ? [] : ["--", prompt])];
@@ -118,6 +120,11 @@ async function runJson(
     });
   });
   return JSON.parse(stdout);
+}
+
+/** Pin session commands to the local browser so a remote CLI default host never intercepts them. */
+function runSessionJson(args: string[], account: string, options?: RunJsonOptions): Promise<unknown> {
+  return runJson(["session", ...args, "--account", account, "--host", "local"], options);
 }
 
 function parseAccounts(json: unknown): { accounts: SessionAccount[]; profiles: string[] } {
@@ -143,7 +150,7 @@ function triggerSource(trigger: unknown): string | undefined {
 }
 
 async function getAccountSessions(owner: SessionAccount): Promise<AgentSession[]> {
-  const json = await runJson(["session", "list", "--account", owner.account]);
+  const json = await runSessionJson(["list"], owner.account);
   if (!isRecord(json) || !Array.isArray(json.sessions))
     throw new Error("The Aside CLI returned an unreadable session list.");
   return json.sessions.flatMap((session) => {
@@ -192,7 +199,7 @@ export async function getAgentSessionDetail(
   id: string,
   signal?: AbortSignal,
 ): Promise<AgentSessionDetail> {
-  const json = await runJson(["session", "inspect", id, "--account", account], { signal });
+  const json = await runSessionJson(["inspect", id], account, { signal });
   if (!isRecord(json) || !isRecord(json.session)) throw new Error("The Aside CLI returned an unreadable session.");
   return {
     status: text(json.session.status) ?? "unknown",
@@ -205,20 +212,24 @@ export async function getAgentSessionDetail(
 
 /** A running session queues the message after its current step. Any other session resumes with it. */
 export async function sendAgentSessionFollowUp(session: AgentSession, prompt: string): Promise<void> {
-  const target = ["session", isRunning(session.status) ? "queue" : "resume", session.id, "--account", session.account];
-  const json = await runJson(isRunning(session.status) ? target : [...target, "--timeout", FOLLOW_UP_WAIT], { prompt });
+  const running = isRunning(session.status);
+  const json = await runSessionJson(
+    running ? ["queue", session.id] : ["resume", session.id, "--timeout", FOLLOW_UP_WAIT],
+    session.account,
+    { prompt },
+  );
   if (isRecord(json) && json.outcome === "failed")
     throw new Error(text(json.error) ?? "Aside couldn't run the follow-up.");
 }
 
 export async function stopAgentSession(session: AgentSession): Promise<void> {
-  await runJson(["session", "stop", session.id, "--account", session.account]);
+  await runSessionJson(["stop", session.id], session.account);
 }
 
 export async function archiveAgentSession(session: AgentSession): Promise<void> {
-  await runJson(["session", "archive", session.id, "--account", session.account]);
+  await runSessionJson(["archive", session.id], session.account);
 }
 
 export async function deleteAgentSession(session: AgentSession): Promise<void> {
-  await runJson(["session", "delete", session.id, "--account", session.account, "--yes"]);
+  await runSessionJson(["delete", session.id, "--yes"], session.account);
 }
